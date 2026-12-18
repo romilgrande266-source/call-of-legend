@@ -14,11 +14,40 @@ Ang server ay ang mismong project na tumatakbo nang walang screen (headless), ga
 - Ang server ang nagbibilang ng kills at nagpapasya ng panalo, kaya pareho ang nakikita ng lahat.
 - Ang online server ay gumagamit na ng WebSocket. Ang LAN mode ay nananatiling ENet tulad ng dati.
 
+## Ano ang nasubukan na
+
+Nasubukan sa Godot 4.8 sa Linux, headless, gamit ang parehong daan na dadaanan ng Render (Node front door, tapos ang Godot server):
+
+- **1V1:** dalawang player ang nahanap ang match, nag-load ang map sa dalawa, tumama ang kill at napunta sa server, at tama ang panalo nang mag-forfeit ang isa.
+- **FREE FOR ALL:** tatlong player ang nagsimula pagkatapos ng 15 segundo, at natapos nang tama ang room nang umalis silang lahat.
+- **Leaderboard:** tama ang tala ng 1V1 sa leaderboard server, at hindi naitala ang FREE FOR ALL.
+- **Cold start:** nang tumanggi muna ang server ng ilang segundo, nagpatuloy ang laro at nakapasok ang player pagkatapos ng ilang pagsubok.
+
+**Hindi pa nasusubukan:**
+- ang Docker build sa Render (walang Docker daemon sa test environment),
+- ang Render mismo, kasama ang HTTPS na pagpost ng resulta sa leaderboard,
+- ang laro sa totoong phone at sa APK,
+- ang pagtatapos ng match dahil sa oras (5 o 6 na minuto), dahil hindi pa ito napatakbo nang buong oras.
+
+## Mga binago para sa GitHub at Render
+
+- `autoload/lan_net.gd`:
+  - Handshake na 15 segundo. Ang default ng Godot ay 3 segundo, kaya babagsak agad ang join kapag natutulog pa ang Render service.
+  - Hanggang 4 na beses na susubukan ulit ang koneksyon habang naghahanap pa ng match, may status na nakikita sa lobby.
+  - Maliit na keepalive bawat 20 segundo habang nasa lobby. Ayon ito sa rekomendasyon ng Render.
+- `render/http_front.js`: hinahanap na ang project folder mula sa lokasyon ng file, hindi na nakatakdang `/app`. Gumagana na rin ito nang lokal.
+- `.gitignore`:
+  - Hindi na naka-ignore ang `android/plugins/`. Kailangan ito ng photo picker plugin sa GitHub build.
+  - Naka-version na ang `.import` files, ayon sa dokumentasyon ng Godot, para pareho ang import settings sa bawat makina.
+- `tools/online/online_probe.gd`: test tool para sa server (tingnan sa Hakbang 4).
+
 ## Opsyon 1: Render (walang VPS)
 
 Ang laman ng repo ay ang buong project folder. Kailangan ng GitHub account at ng Render account, pareho libre.
 
 **Hakbang 1: Ilagay ang project sa GitHub.** Gumawa ng bagong **private** na repo sa GitHub, at i-push ang buong project folder dito (ang `project.godot` ay dapat nasa root ng repo). Huwag ilagay ang susi ng leaderboard sa repo.
+
+Tandaan: tumatakbo ang workflow na `Build APKs` sa bawat push sa `main`, at naglalathala ito ng GitHub release na may APK. Kung gusto mo munang subukan ang server, mag-push sa hiwalay na branch, at itakda ang branch na iyon sa Render (sa settings ng service, o sa `render.yaml`).
 
 **Hakbang 2: I-deploy sa Render.** Sa Render dashboard: New > Blueprint, piliin ang repo, tapos Apply. Gagawa ito ng dalawang service:
 - `callofl-online`: ang game server.
@@ -33,12 +62,21 @@ const LEADERBOARD_URL: String = "https://callofl-leaderboard.onrender.com"
 const SERVER_ADDRESS: String = "wss://callofl-online.onrender.com"
 ```
 
-Pagkatapos nito, i-export ang APK ulit. Kailangan ito para malaman ng phone ang address ng server at leaderboard.
+Pagkatapos nito, i-commit at i-push, tapos i-export ulit ang APK. Kailangan ito para malaman ng phone ang address ng server at leaderboard.
 
-**Hakbang 4: Subukan.** Buksan ang `https://callofl-online.onrender.com` sa browser. Dapat lumabas ang `Call of Legend online server: ok`. Kung ganoon, gumagana ang front door. Ang laro mismo ay kumokonekta sa `wss://`.
+**Hakbang 4: Subukan.** Buksan ang `https://callofl-online.onrender.com` sa browser. Dapat lumabas ang `Call of Legend online server: ok`. Kung ganoon, gumagana ang front door.
+
+Para sa buong pagsubok, gamitin ang test tool sa computer na may Godot 4.8. Dalawang terminal, sa folder ng project:
+
+```
+godot --headless --path . --script res://tools/online/online_probe.gd -- --name=Alpha --role=killer --address=wss://callofl-online.onrender.com --mode=0
+godot --headless --path . --script res://tools/online/online_probe.gd -- --name=Bravo --role=stayer --address=wss://callofl-online.onrender.com --mode=0
+```
+
+Dapat makita sa dalawang terminal ang `MATCHED`, `map loaded`, at sa dulo ang `done` o `match ended by server`. Magdadagdag ito ng tala sa leaderboard, kaya gumamit ng test na pangalan.
 
 **Tandaan sa Render:**
-- Natutulog ang free service pagkatapos ng 15 minutes na walang kumokonekta. Ang unang join pagkatapos nito ay maaaring abutin ng mga isang minuto.
+- Natutulog ang free service pagkatapos ng 15 minutes na walang kumokonekta. Ang unang join pagkatapos nito ay maaaring abutin ng mga isang minuto. Susubukan ulit ng laro nang hanggang 4 na beses habang naghahanap pa ng match.
 - Nawawala ang leaderboard data kapag nag-restart o natulog ang service, dahil nasa loob lang ng container ang file. Kung gusto mong tumagal, kailangan ng database.
 
 ## Opsyon 2: Sarili mong VPS
@@ -69,13 +107,13 @@ Para sa permanenteng takbo, gumawa ng systemd service na may `ExecStart` na kapa
 - **Hindi ito anti-cheat.** Tinatanggap ng server ang mga tama na ini-report ng mga phone. Okay ito para sa mga kaibigan, pero hindi pa ligtas kung ilalabas nang public.
 - Ang timer ng server ay nagsisimula kapag nabuo ang match. Kaya ang oras ng pag-load ng map ay nababawas sa match time ng phone.
 - Tatlo lang ang spawn point ng bawat map. Sa Free for All na may 4 hanggang 6 na player, magkakapatong ang spawn.
-- Walang reconnect. Kapag naputol ang koneksyon, tapos na ang match para sa player na iyon.
+- Walang reconnect sa gitna ng match. Kapag naputol ang koneksyon habang naglalaro, tapos na ang match para sa player na iyon. Sa lobby, puwede ulit maghanap ng match.
 - Walang login. Ang pangalan sa leaderboard ay galing sa profile mo.
 - Ang bawat phone ay kailangang nasa parehong build ng server. Kapag nagpalit ka ng code ng server, i-export ulit ang APK ng lahat.
 
 ## Kapag may problema
 
-- **"Could not reach the online server":** tama ba ang address? Para sa Render, `wss://` at walang port ang tamang format. Gising ba ang service? Buksan ang browser sa address nito at tingnan kung lumalabas ang `ok`.
+- **"Could not reach the online server":** tama ba ang address? Para sa Render, `wss://` at walang port ang tamang format. Buksan ang browser sa address nito at tingnan kung lumalabas ang `ok`. Kung oo, subukan ulit pagkatapos ng isang minuto.
 - **Hindi napupunta sa leaderboard ang 1V1:** tingnan ang Logs ng `callofl-online` sa Render. Tama ba ang `LEADERBOARD_URL`? Pareho ba ang `LEADERBOARD_KEY` ng dalawang service?
 - **Tingnan ang log ng server:** dapat may lumabas na `[online] Server is listening on WebSocket port 24580`.
-- **Hindi pa nasusubukan:** ang code na ito ay isinulat at sinuri sa pamamagitan ng pagbasa at ng ilang awtomatikong check, pero hindi pa napapatakbo sa Godot. Buksan muna ang project sa Godot 4.8, patakbuhin, at tingnan ang Output panel kung may pulang error bago mag-export ng APK.
+- **Hindi tumutugon ang probe:** patakbuhin muna ang browser check. Kung `ok` ang browser pero hindi pa rin, tingnan ang Logs ng `callofl-online`.

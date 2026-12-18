@@ -9,12 +9,14 @@
 const http = require("node:http");
 const net = require("node:net");
 const { spawn } = require("node:child_process");
+const path = require("node:path");
 
 const PORT = Number(process.env.PORT || 10000);                     // set by Render
 const GAME_PORT = Number(process.env.GAME_INTERNAL_PORT || 24580);  // Godot's WebSocket port, not public
+const PROJECT = path.resolve(__dirname, "..");                       // the project folder (render/ is inside it)
 
 let stopping = false;
-const game = spawn("godot", ["--headless", "--path", "/app", "--", "--dedicated", `--port=${GAME_PORT}`], {
+const game = spawn("godot", ["--headless", "--path", PROJECT, "--", "--dedicated", `--port=${GAME_PORT}`], {
 	stdio: "inherit",
 	env: { ...process.env },
 });
