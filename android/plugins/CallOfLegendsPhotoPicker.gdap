@@ -1,0 +1,11 @@
+[config]
+
+name="CallOfLegendsPhotoPicker"
+binary_type="local"
+binary="CallOfLegendsPhotoPicker.aar"
+
+[dependencies]
+
+local=[]
+remote=[]
+custom_maven_repos=[]

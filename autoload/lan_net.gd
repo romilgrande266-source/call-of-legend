@@ -70,6 +70,18 @@ var queue_need: int = 0
 var dedicated: bool = false
 ## The mode this phone is searching for, or -1.
 var _search_mode: int = -1
+## Online connection. A free Render service can take about a minute to wake up, so the handshake waits this long
+## (Godot's default is 3 seconds), and a phone that is still searching tries again up to ONLINE_RETRIES times.
+const ONLINE_HANDSHAKE_SECONDS: float = 15.0
+const ONLINE_RETRIES: int = 4
+const ONLINE_RETRY_SECONDS: float = 4.0
+## A phone connected to the online server sends a small keepalive this often, so the connection stays busy.
+const ONLINE_KEEPALIVE_SECONDS: float = 20.0
+var _online_address: String = ""
+var _online_retries: int = 0
+## The mode to search for again after a failed attempt, or -1. Cleared when the search is cancelled.
+var _retry_mode: int = -1
+var _keepalive_timer: float = 0.0
 ## Server only: one queue of peer ids per mode, when each queue's first player started waiting, and names by peer id.
 var _queues: Array = [[], []]
 var _queue_since: Array = [0, 0]
@@ -110,6 +122,11 @@ func _process(delta: float) -> void:
     if dedicated:
         _server_tick(delta)
         return
+    if online and _peer_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+        _keepalive_timer -= delta
+        if _keepalive_timer <= 0.0:
+            _keepalive_timer = ONLINE_KEEPALIVE_SECONDS
+            _c2s_keepalive.rpc_id(1)
     if hosting and _send != null:
         _broadcast_timer -= delta
         if _broadcast_timer <= 0.0:
@@ -599,6 +616,7 @@ func _h2c_death(victim: int, shooter: int, weapon: String, is_head: bool) -> voi
 
 func _on_connected() -> void:
     if online:
+        _online_retries = 0
         status_changed.emit("Connected to the online server.")
         if _search_mode >= 0:
             _c2s_queue.rpc_id(1, _search_mode, my_name())
@@ -645,7 +663,14 @@ func _on_peer_disconnected(id: int) -> void:
 
 func _on_connection_failed() -> void:
     var was_online: bool = online
+    var wanted: int = _search_mode
     leave_room()
+    if was_online and wanted >= 0 and _online_retries < ONLINE_RETRIES:
+        _online_retries += 1
+        _retry_mode = wanted
+        status_changed.emit("The online server is starting up. Trying again (%d of %d)..." % [_online_retries, ONLINE_RETRIES])
+        get_tree().create_timer(ONLINE_RETRY_SECONDS).timeout.connect(_retry_online)
+        return
     if was_online:
         status_changed.emit("Could not reach the online server. Check the address, and that the server is running.")
         return
@@ -892,17 +917,21 @@ func online_connect(address: String) -> bool:
     if not (text.begins_with("ws://") or text.begins_with("wss://")):
         text = "wss://" + text
     var peer := WebSocketMultiplayerPeer.new()
+    peer.handshake_timeout = ONLINE_HANDSHAKE_SECONDS
     if peer.create_client(text) != OK:
         status_changed.emit("Could not reach the online server at %s." % text)
         return false
     multiplayer.multiplayer_peer = peer
     online = true
+    _online_address = text
     status_changed.emit("Connecting to the online server...")
     return true
 
 
 ## Puts this phone in the queue for a mode (0 = 1V1, 1 = FREE FOR ALL). Connects first when it is not connected yet.
 func find_online_match(mode: int, address: String) -> bool:
+    _retry_mode = -1
+    _online_retries = 0
     var m: int = clampi(mode, 0, ONLINE_RULES.size() - 1)
     var st: int = _peer_status()
     if st == MultiplayerPeer.CONNECTION_CONNECTED:
@@ -918,9 +947,20 @@ func find_online_match(mode: int, address: String) -> bool:
     return true
 
 
+## Tries the online server again after a failed attempt, if the phone is still searching for a match.
+func _retry_online() -> void:
+    if _retry_mode < 0:
+        return
+    var mode: int = _retry_mode
+    _retry_mode = -1
+    if online_connect(_online_address):
+        _search_mode = mode
+
+
 ## Takes this phone out of the queue. It stays connected to the server.
 func cancel_online_search() -> void:
     _search_mode = -1
+    _retry_mode = -1
     queue_count = 0
     queue_changed.emit(0, 0)
     if _peer_status() == MultiplayerPeer.CONNECTION_CONNECTED:
@@ -1189,6 +1229,12 @@ func _c2s_queue(mode: int, name_text: String) -> void:
 func _c2s_dequeue() -> void:
     if dedicated:
         _dequeue(multiplayer.get_remote_sender_id())
+
+
+## A phone in the online lobby sends this now and then. The server ignores it; it only keeps the connection busy.
+@rpc("any_peer", "reliable")
+func _c2s_keepalive() -> void:
+    pass
 
 
 ## A phone leaves its match, which counts as a forfeit. Server only.

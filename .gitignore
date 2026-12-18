@@ -1,8 +1,11 @@
 # Godot 4.8 ignores
 .godot/
-/android/
+# Godot's Android build template is made by the export (--install-android-build-template), so it stays out.
+# android/plugins is kept on purpose: the photo picker plugin descriptor lives there.
+/android/build/
+/android/.gradle/
 *.translation
-*.import
 *.apk
 *.aab
 *.ipa
+# .import files are kept: Godot's docs say to version them, so the import settings match on every machine.
