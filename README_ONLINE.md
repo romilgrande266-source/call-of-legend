@@ -160,3 +160,19 @@ godot --headless --path . --script res://tools/online/private_probe.gd -- --role
 ```
 
 Dapat may `RESULT host PASS`, `RESULT guest PASS`, at `RESULT friend PASS`. Ang `--role=cold --name=Dana` ay nagpapakita kung nag-retry ang koneksyon kapag walang server.
+
+## Accounts: register at log in
+
+Sa online lobby, may kahon na **Account**. Mag-register gamit ang pangalan at password, o mag-log in sa dati mong account. Naka-save sa server ang profile (pangalan, coins, skins, kill effects, at loadout) tuwing may nagbago at kapag umalis ka sa laro. Kaya hindi ito mawawala kapag na-update o na-reinstall ang game: mag-log in lang ulit gamit ang parehong pangalan at password.
+
+Pag-login, papalitan ng naka-save na profile ang laman ng phone na iyon.
+
+Setup sa Render, isang beses lang:
+1. Gumawa ng libreng database sa Neon (https://console.neon.tech, walang card). Kopyahin ang connection string na nagsisimula sa `postgresql://`.
+2. Sa Render, buksan ang `callofl-leaderboard` > **Environment**, at ilagay ang `DATABASE_URL` na may connection string. Huwag itong ipadala kahit kanino.
+3. Sa parehong page, nandoon ang `ADMIN_KEY` (awtomatikong ginawa ng Render). Ito ang susi ng admin page.
+4. Buksan ang `https://callofl-leaderboard.onrender.com/admin?key=ADMIN_KEY` para makita ang mga registered players. Dito rin mag-download ng backup, mag-restore mula sa backup, at mag-delete ng account.
+
+Kapag walang `DATABASE_URL`, nasa file lang ng server ang mga account at mawawala ang mga ito kapag nag-restart ang Render. Mag-download ng backup sa admin page bago mag-update.
+
+Naka-hash ang password sa database at sa backup, kaya hindi makikita ang totoong password. Pero pribado pa rin dapat ang backup file.

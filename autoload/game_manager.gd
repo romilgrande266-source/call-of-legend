@@ -129,6 +129,8 @@ signal avatar_changed
 ## The operator's name, shown on the profile and used in LAN games. Empty means a random name is used.
 const PROFILE_NAME_MAX: int = 14
 var profile_name: String = ""
+## True while a profile from the online server is applied: those changes are not sent back.
+var _suppress_sync: bool = false
 signal profile_name_changed
 
 ## Shop profile, kept in the [profile] section of the settings file. Coins come from kills in matches.
@@ -412,6 +414,8 @@ func save_settings() -> void:
 	cfg.set_value("controls", "button_layout", button_layout)
 	cfg.set_value("controls", "loadout", Array(loadout))
 	cfg.save(SETTINGS_PATH)
+	if not _suppress_sync:
+		Account.queue_push()
 
 func reset_settings() -> void:
 	touch_sensitivity = 1.0
@@ -643,6 +647,8 @@ func save_profile() -> void:
 	cfg.set_value("profile", "name", profile_name)
 	cfg.set_value("profile", "kills_by_weapon", kills_by_weapon)
 	cfg.save(SETTINGS_PATH)
+	if not _suppress_sync:
+		Account.queue_push()
 
 
 func _load_profile(cfg: ConfigFile) -> void:
@@ -688,6 +694,39 @@ func _load_profile(cfg: ConfigFile) -> void:
 			var code: String = String(c)
 			if REDEEM_CODES.has(code) and not redeemed_codes.has(code):
 				redeemed_codes.append(code)
+
+
+## The profile as a dictionary, for the online server. The keys match the saved profile, plus the loadout.
+func profile_snapshot() -> Dictionary:
+	return {
+		"name": profile_name,
+		"coins": coins,
+		"owned_fx": Array(owned_fx),
+		"equipped_fx": equipped_fx,
+		"owned_skins": Array(owned_skins),
+		"equipped_skin": equipped_skin,
+		"owned_shotgun_skins": Array(owned_shotgun_skins),
+		"equipped_shotgun_skin": equipped_shotgun_skin,
+		"redeemed_codes": Array(redeemed_codes),
+		"kills_by_weapon": kills_by_weapon.duplicate(),
+		"loadout": Array(loadout),
+	}
+
+
+## Replaces the profile with the copy saved on the online server, after logging in. Nothing is sent back.
+func apply_profile_snapshot(snap: Dictionary) -> void:
+	var cfg := ConfigFile.new()
+	for key in snap:
+		if String(key) != "loadout":
+			cfg.set_value("profile", String(key), snap[key])
+	_suppress_sync = true
+	_load_profile(cfg)
+	if snap.get("loadout") is Array:
+		loadout = _clean_loadout(snap["loadout"])
+	save_settings()
+	save_profile()
+	_suppress_sync = false
+	profile_name_changed.emit()
 
 
 ## Spark and particle share, from the active preset.

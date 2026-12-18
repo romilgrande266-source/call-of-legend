@@ -12,7 +12,7 @@ config_version=5
 
 config/name="CALL OF LEGENDS V2"
 config/description="Mobile-only 3D tactical FPS for Godot 4.8.0 (Android & iOS). Includes multi-touch HUD, virtual joystick, 3 animated weapons, 4 articulated characters, 3 maps, PNG textures, WAV audio, and AnimationLibrary resources."
-config/version="1.0.33"
+config/version="1.0.34"
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
 config/icon="res://icon.png"
@@ -27,6 +27,7 @@ TouchInput="*res://autoload/touch_input.gd"
 GameManager="*res://autoload/game_manager.gd"
 AudioManager="*res://autoload/audio_manager.gd"
 LanNet="*res://autoload/lan_net.gd"
+Account="*res://autoload/account.gd"
 
 [display]
 
