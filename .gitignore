@@ -1,0 +1,8 @@
+# Godot 4.8 ignores
+.godot/
+/android/
+*.translation
+*.import
+*.apk
+*.aab
+*.ipa

@@ -1,0 +1,76 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_rig.gd" id="1_script"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_steel"]
+albedo_color = Color(0.8, 0.82, 0.86, 1)
+metallic = 0.5
+roughness = 0.3
+
+[sub_resource type="StandardMaterial3D" id="Mat_guard"]
+albedo_color = Color(0.1, 0.102, 0.11, 1)
+metallic = 0.3
+roughness = 0.5
+
+[sub_resource type="StandardMaterial3D" id="Mat_grip"]
+albedo_color = Color(0.2, 0.13, 0.08, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_glove"]
+albedo_color = Color(0.2, 0.188, 0.165, 1)
+roughness = 0.84
+
+[sub_resource type="BoxMesh" id="Mesh_blade"]
+size = Vector3(0.005, 0.032, 0.19)
+
+[sub_resource type="BoxMesh" id="Mesh_guard"]
+size = Vector3(0.012, 0.07, 0.014)
+
+[sub_resource type="CylinderMesh" id="Mesh_grip"]
+top_radius = 0.0135
+bottom_radius = 0.0135
+height = 0.12
+
+[sub_resource type="SphereMesh" id="Mesh_pommel"]
+radius = 0.0145
+height = 0.029
+
+[sub_resource type="BoxMesh" id="Mesh_hand"]
+size = Vector3(0.064, 0.062, 0.086)
+
+[node name="WeaponKnife" type="Node3D"]
+script = ExtResource("1_script")
+is_melee = true
+
+[node name="GunPivot" type="Node3D" parent="."]
+
+[node name="Blade" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0, -0.205)
+cast_shadow = 0
+material_override = SubResource("Mat_steel")
+mesh = SubResource("Mesh_blade")
+
+[node name="Guard" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0, -0.1)
+cast_shadow = 0
+material_override = SubResource("Mat_guard")
+mesh = SubResource("Mesh_guard")
+
+[node name="Grip" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0, -0.03)
+rotation = Vector3(1.5708, 0, 0)
+cast_shadow = 0
+material_override = SubResource("Mat_grip")
+mesh = SubResource("Mesh_grip")
+
+[node name="Pommel" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0, 0.044)
+cast_shadow = 0
+material_override = SubResource("Mat_guard")
+mesh = SubResource("Mesh_pommel")
+
+[node name="Hand" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, -0.008, -0.03)
+cast_shadow = 0
+material_override = SubResource("Mat_glove")
+mesh = SubResource("Mesh_hand")

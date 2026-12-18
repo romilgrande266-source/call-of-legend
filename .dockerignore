@@ -1,0 +1,7 @@
+.git
+**/__pycache__
+*.zip
+*.apk
+*.aab
+tools/online/leaderboard.json
+.godot

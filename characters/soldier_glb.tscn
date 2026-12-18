@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://characters/soldier_rig.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://models/armored_sci_fi_soldier_COLOR_FIXED.glb" id="2_model"]
+
+[node name="SoldierRig" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="Body" parent="." instance=ExtResource("2_model")]
+transform = Transform3D(0.67, 0, 0, 0, 0.67, 0, 0, 0, 0.67, 0, 0.05, 0)

@@ -1,0 +1,192 @@
+[gd_scene load_steps=24 format=3]
+
+[ext_resource type="Script" path="res://characters/character_rig.gd" id="1_script"]
+[ext_resource type="AnimationLibrary" path="res://animations/character_animations.tres" id="2_anims"]
+[ext_resource type="Texture2D" path="res://assets/textures/camo_desert.png" id="3_camo"]
+[ext_resource type="Texture2D" path="res://assets/textures/gun_metal.png" id="4_gun"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_uniform"]
+albedo_texture = ExtResource("3_camo")
+roughness = 0.84
+metallic = 0.04
+
+[sub_resource type="StandardMaterial3D" id="Mat_vest"]
+albedo_color = Color(0.290, 0.259, 0.204, 1)
+roughness = 0.72
+metallic = 0.16
+
+[sub_resource type="StandardMaterial3D" id="Mat_accent"]
+albedo_color = Color(0.851, 0.608, 0.149, 1)
+roughness = 0.52
+metallic = 0.08
+
+[sub_resource type="StandardMaterial3D" id="Mat_skin"]
+albedo_color = Color(0.690, 0.537, 0.420, 1)
+roughness = 0.82
+
+[sub_resource type="StandardMaterial3D" id="Mat_visor"]
+albedo_color = Color(0.122, 0.212, 0.259, 1)
+roughness = 0.2
+metallic = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Mat_helmet"]
+albedo_color = Color(0.361, 0.318, 0.243, 1)
+roughness = 0.68
+metallic = 0.18
+
+[sub_resource type="StandardMaterial3D" id="Mat_gun"]
+albedo_texture = ExtResource("4_gun")
+roughness = 0.42
+metallic = 0.78
+
+[sub_resource type="BoxMesh" id="Mesh_leg"]
+size = Vector3(0.2, 0.78, 0.22)
+
+[sub_resource type="BoxMesh" id="Mesh_boot"]
+size = Vector3(0.22, 0.14, 0.28)
+
+[sub_resource type="BoxMesh" id="Mesh_chest"]
+size = Vector3(0.50, 0.64, 0.28)
+
+[sub_resource type="BoxMesh" id="Mesh_vest"]
+size = Vector3(0.55, 0.48, 0.35)
+
+[sub_resource type="BoxMesh" id="Mesh_pack"]
+size = Vector3(0.36, 0.42, 0.18)
+
+[sub_resource type="BoxMesh" id="Mesh_patch"]
+size = Vector3(0.08, 0.16, 0.22)
+
+[sub_resource type="BoxMesh" id="Mesh_band"]
+size = Vector3(0.26, 0.08, 0.025)
+
+[sub_resource type="BoxMesh" id="Mesh_head"]
+size = Vector3(0.28, 0.3, 0.28)
+
+[sub_resource type="BoxMesh" id="Mesh_helmet"]
+size = Vector3(0.34, 0.18, 0.34)
+
+[sub_resource type="BoxMesh" id="Mesh_visor"]
+size = Vector3(0.28, 0.09, 0.06)
+
+[sub_resource type="BoxMesh" id="Mesh_arm"]
+size = Vector3(0.15, 0.15, 0.5)
+
+[sub_resource type="BoxMesh" id="Mesh_rifle"]
+size = Vector3(0.08, 0.12, 0.74)
+
+[node name="OperatorPlayer" type="Node3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+script = ExtResource("1_script")
+role_name = "OPERATOR"
+default_max_hp = 100.0
+default_move_speed = 6.2
+
+[node name="BodyPivot" type="Node3D" parent="."]
+
+[node name="LeftLeg" type="Node3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.14, 0.78, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="BodyPivot/LeftLeg"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.39, 0)
+material_override = SubResource("Mat_uniform")
+mesh = SubResource("Mesh_leg")
+
+[node name="Boot" type="MeshInstance3D" parent="BodyPivot/LeftLeg"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.71, -0.03)
+material_override = SubResource("Mat_vest")
+mesh = SubResource("Mesh_boot")
+
+[node name="RightLeg" type="Node3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, 0.78, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="BodyPivot/RightLeg"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.39, 0)
+material_override = SubResource("Mat_uniform")
+mesh = SubResource("Mesh_leg")
+
+[node name="Boot" type="MeshInstance3D" parent="BodyPivot/RightLeg"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.71, -0.03)
+material_override = SubResource("Mat_vest")
+mesh = SubResource("Mesh_boot")
+
+[node name="Torso" type="Node3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+
+[node name="ChestMesh" type="MeshInstance3D" parent="BodyPivot/Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.32, 0)
+material_override = SubResource("Mat_uniform")
+mesh = SubResource("Mesh_chest")
+
+[node name="VestMesh" type="MeshInstance3D" parent="BodyPivot/Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)
+material_override = SubResource("Mat_vest")
+mesh = SubResource("Mesh_vest")
+
+[node name="PackMesh" type="MeshInstance3D" parent="BodyPivot/Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.36, 0.24)
+material_override = SubResource("Mat_vest")
+mesh = SubResource("Mesh_pack")
+
+[node name="PatchL" type="MeshInstance3D" parent="BodyPivot/Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.34, 0.52, 0)
+material_override = SubResource("Mat_accent")
+mesh = SubResource("Mesh_patch")
+
+[node name="PatchR" type="MeshInstance3D" parent="BodyPivot/Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 0.52, 0)
+material_override = SubResource("Mat_accent")
+mesh = SubResource("Mesh_patch")
+
+[node name="ChestBand" type="MeshInstance3D" parent="BodyPivot/Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.44, -0.185)
+material_override = SubResource("Mat_accent")
+mesh = SubResource("Mesh_band")
+
+[node name="Head" type="Node3D" parent="BodyPivot/Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.66, 0)
+
+[node name="HeadMesh" type="MeshInstance3D" parent="BodyPivot/Torso/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, 0)
+material_override = SubResource("Mat_skin")
+mesh = SubResource("Mesh_head")
+
+[node name="HelmetMesh" type="MeshInstance3D" parent="BodyPivot/Torso/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.27, 0)
+material_override = SubResource("Mat_helmet")
+mesh = SubResource("Mesh_helmet")
+
+[node name="VisorMesh" type="MeshInstance3D" parent="BodyPivot/Torso/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.17, -0.15)
+material_override = SubResource("Mat_visor")
+mesh = SubResource("Mesh_visor")
+
+[node name="LeftArm" type="Node3D" parent="BodyPivot/Torso"]
+transform = Transform3D(0.9759, 0, -0.2182, 0, 1, 0, 0.2182, 0, 0.9759, -0.32, 0.52, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="BodyPivot/Torso/LeftArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, -0.22)
+material_override = SubResource("Mat_uniform")
+mesh = SubResource("Mesh_arm")
+
+[node name="RightArm" type="Node3D" parent="BodyPivot/Torso"]
+transform = Transform3D(0.9902, 0, 0.1395, 0, 1, 0, -0.1395, 0, 0.9902, 0.32, 0.52, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="BodyPivot/Torso/RightArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, -0.2)
+material_override = SubResource("Mat_uniform")
+mesh = SubResource("Mesh_arm")
+
+[node name="WeaponMesh" type="MeshInstance3D" parent="BodyPivot/Torso/RightArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.08, -0.02, -0.46)
+material_override = SubResource("Mat_gun")
+mesh = SubResource("Mesh_rifle")
+
+[node name="Muzzle" type="Marker3D" parent="BodyPivot/Torso/RightArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.08, -0.01, -0.86)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+"": ExtResource("2_anims")
+}
+autoplay = "idle"

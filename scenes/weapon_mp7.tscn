@@ -1,0 +1,164 @@
+[gd_scene load_steps=21 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_rig.gd" id="1_script"]
+[ext_resource type="AnimationLibrary" path="res://animations/weapon_animations.tres" id="2_anims"]
+[ext_resource type="Shader" path="res://shaders/muzzle_flash.gdshader" id="3_flash"]
+[ext_resource type="Texture2D" path="res://assets/textures/gun_metal.png" id="4_metal"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_gun"]
+albedo_texture = ExtResource("4_metal")
+roughness = 0.42
+metallic = 0.78
+
+[sub_resource type="StandardMaterial3D" id="Mat_poly"]
+albedo_color = Color(0.102, 0.11, 0.122, 1)
+roughness = 0.68
+metallic = 0.22
+
+[sub_resource type="StandardMaterial3D" id="Mat_tan"]
+albedo_color = Color(0.545, 0.463, 0.333, 1)
+roughness = 0.65
+metallic = 0.18
+
+[sub_resource type="StandardMaterial3D" id="Mat_glove"]
+albedo_color = Color(0.2, 0.188, 0.165, 1)
+roughness = 0.84
+
+[sub_resource type="StandardMaterial3D" id="Mat_dot"]
+albedo_color = Color(1, 0.23, 0.19, 1)
+emission_enabled = true
+emission = Color(1, 0.23, 0.19, 1)
+emission_energy_multiplier = 2.6
+
+[sub_resource type="ShaderMaterial" id="Mat_flash"]
+render_priority = 0
+shader = ExtResource("3_flash")
+
+[sub_resource type="BoxMesh" id="Mesh_body"]
+size = Vector3(0.05, 0.072, 0.34)
+
+[sub_resource type="BoxMesh" id="Mesh_hg"]
+size = Vector3(0.046, 0.052, 0.14)
+
+[sub_resource type="CylinderMesh" id="Mesh_barrel"]
+top_radius = 0.019
+bottom_radius = 0.019
+height = 0.18
+
+[sub_resource type="BoxMesh" id="Mesh_mag"]
+size = Vector3(0.03, 0.15, 0.046)
+
+[sub_resource type="BoxMesh" id="Mesh_pump"]
+size = Vector3(0.026, 0.07, 0.032)
+
+[sub_resource type="BoxMesh" id="Mesh_optic_base"]
+size = Vector3(0.046, 0.016, 0.075)
+
+[sub_resource type="BoxMesh" id="Mesh_optic_side"]
+size = Vector3(0.006, 0.038, 0.056)
+
+[sub_resource type="BoxMesh" id="Mesh_dot"]
+size = Vector3(0.004, 0.004, 0.004)
+
+[sub_resource type="BoxMesh" id="Mesh_hand"]
+size = Vector3(0.064, 0.062, 0.086)
+
+[sub_resource type="QuadMesh" id="Mesh_flash"]
+size = Vector2(0.22, 0.22)
+
+[node name="WeaponMP7" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="GunPivot" type="Node3D" parent="."]
+
+[node name="Body" type="MeshInstance3D" parent="GunPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.038, -0.08)
+cast_shadow = 0
+material_override = SubResource("Mat_gun")
+mesh = SubResource("Mesh_body")
+
+[node name="Handguard" type="MeshInstance3D" parent="GunPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.038, -0.22)
+cast_shadow = 0
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_hg")
+
+[node name="Barrel" type="MeshInstance3D" parent="GunPivot"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0.044, -0.35)
+cast_shadow = 0
+material_override = SubResource("Mat_gun")
+mesh = SubResource("Mesh_barrel")
+
+[node name="OpticBase" type="MeshInstance3D" parent="GunPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.088, -0.05)
+cast_shadow = 0
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_optic_base")
+
+[node name="OpticL" type="MeshInstance3D" parent="GunPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, 0.114, -0.05)
+cast_shadow = 0
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_optic_side")
+
+[node name="OpticR" type="MeshInstance3D" parent="GunPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.02, 0.114, -0.05)
+cast_shadow = 0
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_optic_side")
+
+[node name="RedDot" type="MeshInstance3D" parent="GunPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.114, -0.052)
+cast_shadow = 0
+material_override = SubResource("Mat_dot")
+mesh = SubResource("Mesh_dot")
+
+[node name="RearHand" type="MeshInstance3D" parent="GunPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.012, -0.048, 0.08)
+cast_shadow = 0
+material_override = SubResource("Mat_glove")
+mesh = SubResource("Mesh_hand")
+
+[node name="Magazine" type="Node3D" parent="GunPivot"]
+
+[node name="MagMesh" type="MeshInstance3D" parent="GunPivot/Magazine"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.08, 0.02)
+cast_shadow = 0
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_mag")
+
+[node name="Pump" type="Node3D" parent="GunPivot"]
+
+[node name="PumpMesh" type="MeshInstance3D" parent="GunPivot/Pump"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.025, -0.2)
+cast_shadow = 0
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_pump")
+
+[node name="FrontHand" type="MeshInstance3D" parent="GunPivot/Pump"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.012, -0.022, -0.26)
+cast_shadow = 0
+material_override = SubResource("Mat_glove")
+mesh = SubResource("Mesh_hand")
+
+[node name="Muzzle" type="Marker3D" parent="GunPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.042, -0.45)
+
+[node name="FlashQuad" type="MeshInstance3D" parent="GunPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.042, -0.45)
+visible = false
+cast_shadow = 0
+material_override = SubResource("Mat_flash")
+mesh = SubResource("Mesh_flash")
+
+[node name="FlashLight" type="OmniLight3D" parent="GunPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.042, -0.45)
+light_color = Color(1, 0.72, 0.36, 1)
+light_energy = 0.0
+omni_range = 7.5
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+"": ExtResource("2_anims")
+}
+autoplay = "idle"

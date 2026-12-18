@@ -1,0 +1,226 @@
+[gd_scene load_steps=28 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_rig.gd" id="1_script"]
+[ext_resource type="AnimationLibrary" path="res://animations/weapon_animations.tres" id="2_anims"]
+[ext_resource type="Shader" path="res://shaders/muzzle_flash.gdshader" id="3_flash"]
+[ext_resource type="Texture2D" path="res://assets/textures/gun_metal.png" id="4_metal"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_gun"]
+albedo_texture = ExtResource("4_metal")
+roughness = 0.42
+metallic = 0.78
+
+[sub_resource type="StandardMaterial3D" id="Mat_poly"]
+albedo_color = Color(0.102, 0.11, 0.122, 1)
+roughness = 0.68
+metallic = 0.22
+
+[sub_resource type="StandardMaterial3D" id="Mat_tan"]
+albedo_color = Color(0.545, 0.463, 0.333, 1)
+roughness = 0.65
+metallic = 0.18
+
+[sub_resource type="StandardMaterial3D" id="Mat_glove"]
+albedo_color = Color(0.2, 0.188, 0.165, 1)
+roughness = 0.84
+
+[sub_resource type="StandardMaterial3D" id="Mat_glass"]
+albedo_color = Color(0.05, 0.09, 0.12, 1)
+roughness = 0.06
+metallic = 0.9
+
+[sub_resource type="ShaderMaterial" id="Mat_flash"]
+render_priority = 0
+shader = ExtResource("3_flash")
+
+[sub_resource type="BoxMesh" id="Mesh_body"]
+size = Vector3(0.056, 0.072, 0.3)
+
+[sub_resource type="BoxMesh" id="Mesh_stock"]
+size = Vector3(0.05, 0.11, 0.3)
+
+[sub_resource type="BoxMesh" id="Mesh_cheek"]
+size = Vector3(0.05, 0.022, 0.12)
+
+[sub_resource type="BoxMesh" id="Mesh_grip"]
+size = Vector3(0.04, 0.11, 0.05)
+
+[sub_resource type="CylinderMesh" id="Mesh_barrel"]
+top_radius = 0.013
+bottom_radius = 0.013
+height = 0.74
+
+[sub_resource type="CylinderMesh" id="Mesh_brake"]
+top_radius = 0.018
+bottom_radius = 0.018
+height = 0.07
+
+[sub_resource type="BoxMesh" id="Mesh_mount"]
+size = Vector3(0.02, 0.028, 0.05)
+
+[sub_resource type="CylinderMesh" id="Mesh_tube"]
+top_radius = 0.024
+bottom_radius = 0.024
+height = 0.36
+
+[sub_resource type="CylinderMesh" id="Mesh_lens"]
+top_radius = 0.021
+bottom_radius = 0.021
+height = 0.012
+
+[sub_resource type="CylinderMesh" id="Mesh_turret"]
+top_radius = 0.008
+bottom_radius = 0.008
+height = 0.024
+
+[sub_resource type="BoxMesh" id="Mesh_mag"]
+size = Vector3(0.034, 0.1, 0.05)
+
+[sub_resource type="BoxMesh" id="Mesh_bolt"]
+size = Vector3(0.05, 0.012, 0.012)
+
+[sub_resource type="CylinderMesh" id="Mesh_knob"]
+top_radius = 0.01
+bottom_radius = 0.01
+height = 0.03
+
+[sub_resource type="BoxMesh" id="Mesh_hand"]
+size = Vector3(0.064, 0.062, 0.086)
+
+[sub_resource type="BoxMesh" id="Mesh_leg"]
+size = Vector3(0.008, 0.1, 0.008)
+
+[sub_resource type="QuadMesh" id="Mesh_flash"]
+size = Vector2(0.42, 0.42)
+
+[node name="WeaponSniper" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="GunPivot" type="Node3D" parent="."]
+
+[node name="Body" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0.04, -0.02)
+material_override = SubResource("Mat_gun")
+mesh = SubResource("Mesh_body")
+
+[node name="Stock" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0.02, 0.26)
+material_override = SubResource("Mat_tan")
+mesh = SubResource("Mesh_stock")
+
+[node name="Cheek" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0.082, 0.2)
+material_override = SubResource("Mat_tan")
+mesh = SubResource("Mesh_cheek")
+
+[node name="Grip" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, -0.05, 0.06)
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_grip")
+
+[node name="Barrel" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0.045, -0.54)
+rotation = Vector3(1.5708, 0, 0)
+material_override = SubResource("Mat_gun")
+mesh = SubResource("Mesh_barrel")
+
+[node name="MuzzleBrake" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0.045, -0.93)
+rotation = Vector3(1.5708, 0, 0)
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_brake")
+
+[node name="MountFront" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0.095, -0.12)
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_mount")
+
+[node name="MountRear" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0.095, 0.02)
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_mount")
+
+[node name="Scope" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0.13, -0.06)
+rotation = Vector3(1.5708, 0, 0)
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_tube")
+
+[node name="ScopeFrontLens" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0.13, -0.245)
+rotation = Vector3(1.5708, 0, 0)
+material_override = SubResource("Mat_glass")
+mesh = SubResource("Mesh_lens")
+
+[node name="ScopeRearLens" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0.13, 0.125)
+rotation = Vector3(1.5708, 0, 0)
+material_override = SubResource("Mat_glass")
+mesh = SubResource("Mesh_lens")
+
+[node name="ScopeTurret" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0.158, -0.06)
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_turret")
+
+[node name="Magazine" type="Node3D" parent="GunPivot"]
+
+[node name="MagMesh" type="MeshInstance3D" parent="GunPivot/Magazine"]
+position = Vector3(0, -0.05, -0.06)
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_mag")
+
+[node name="Pump" type="Node3D" parent="GunPivot"]
+
+[node name="BoltMesh" type="MeshInstance3D" parent="GunPivot/Pump"]
+position = Vector3(0.04, 0.04, -0.1)
+material_override = SubResource("Mat_gun")
+mesh = SubResource("Mesh_bolt")
+
+[node name="BoltKnob" type="MeshInstance3D" parent="GunPivot/Pump"]
+position = Vector3(0.07, 0.04, -0.1)
+rotation = Vector3(0, 0, 1.5708)
+material_override = SubResource("Mat_gun")
+mesh = SubResource("Mesh_knob")
+
+[node name="FrontHand" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, -0.03, -0.42)
+material_override = SubResource("Mat_glove")
+mesh = SubResource("Mesh_hand")
+
+[node name="RearHand" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, -0.06, 0.06)
+material_override = SubResource("Mat_glove")
+mesh = SubResource("Mesh_hand")
+
+[node name="BipodL" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(-0.012, -0.08, -0.62)
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_leg")
+
+[node name="BipodR" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0.012, -0.08, -0.62)
+material_override = SubResource("Mat_poly")
+mesh = SubResource("Mesh_leg")
+
+[node name="Muzzle" type="Marker3D" parent="GunPivot"]
+position = Vector3(0, 0.045, -0.99)
+
+[node name="FlashQuad" type="MeshInstance3D" parent="GunPivot"]
+position = Vector3(0, 0.045, -0.99)
+visible = false
+cast_shadow = 0
+material_override = SubResource("Mat_flash")
+mesh = SubResource("Mesh_flash")
+
+[node name="FlashLight" type="OmniLight3D" parent="GunPivot"]
+position = Vector3(0, 0.045, -0.99)
+light_color = Color(1, 0.72, 0.36, 1)
+light_energy = 0.0
+omni_range = 7.5
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+"": ExtResource("2_anims")
+}
+autoplay = "idle"

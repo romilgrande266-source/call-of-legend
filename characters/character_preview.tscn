@@ -1,0 +1,22 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/character_preview.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://characters/operator_player.tscn" id="2_op"]
+[ext_resource type="PackedScene" path="res://characters/opfor_soldier.tscn" id="3_sol"]
+[ext_resource type="PackedScene" path="res://characters/opfor_heavy.tscn" id="4_hvy"]
+[ext_resource type="PackedScene" path="res://characters/opfor_scout.tscn" id="5_sct"]
+
+[node name="CharacterPreview" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="OperatorPlayer" parent="." instance=ExtResource("2_op")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 0, 0)
+
+[node name="OpforSoldier" parent="." instance=ExtResource("3_sol")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 0, 0)
+
+[node name="OpforHeavy" parent="." instance=ExtResource("4_hvy")]
+transform = Transform3D(1.08, 0, 0, 0, 1.08, 0, 0, 0, 1.08, 0.9, 0, 0)
+
+[node name="OpforScout" parent="." instance=ExtResource("5_sct")]
+transform = Transform3D(0.96, 0, 0, 0, 0.96, 0, 0, 0, 0.96, 2.5, 0, 0)

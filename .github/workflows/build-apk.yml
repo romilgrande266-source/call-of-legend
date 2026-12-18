@@ -1,0 +1,136 @@
+name: Build APKs
+
+# Builds two APKs with the same version: 32-bit (armeabi-v7a) and 64-bit (arm64-v8a).
+# Runs on every push to main and on version tags (v*). The GitHub release is named after the version in
+# project.godot (for example v1.0.8). If that release already exists, the APKs are replaced in it.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.8-stable"
+  GODOT_TEMPLATE_DIR: "4.8.stable"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version from project.godot
+        id: version
+        run: |
+          V=$(grep -oP '^config/version="\K[^"]+' project.godot)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip
+          sudo mv "Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+          sudo chmod +x /usr/local/bin/godot
+
+      - name: Install Godot export templates
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q templates.tpz -d tpl
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          mv tpl/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}/"
+
+      - name: Install Android build tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "build-tools;35.0.0" "platforms;android-35" "platform-tools"
+
+      - name: Tell Godot where the Android SDK and Java are
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          {
+            echo '[gd_resource type="EditorSettings" format=3]'
+            echo ''
+            echo '[resource]'
+            echo "export/android/android_sdk_path = \"${ANDROID_HOME}\""
+            echo "export/android/java_sdk_path = \"${JAVA_HOME}\""
+          } > "$HOME/.config/godot/editor_settings-4.8.tres"
+
+      - name: Release keystore
+        # Phones only install an update when the APK is signed with the same key as the installed app.
+        # So the build stops unless the real keystore is given: the ANDROID_KEYSTORE_BASE64 secret (base64 of
+        # the .keystore file) and ANDROID_KEYSTORE_PASSWORD. A new key on every run would make each APK
+        # install as a separate app.
+        run: |
+          if [ -z "${ANDROID_KEYSTORE_BASE64}" ] || [ -z "${ANDROID_KEYSTORE_PASSWORD}" ]; then
+            echo "::error::Add the ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD secrets. Without the same keystore every build is signed with a different key and cannot update the one before it."
+            exit 1
+          fi
+          echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "$RUNNER_TEMP/release.keystore"
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
+      # Optional: builds the Android plugin that opens the native photo picker (the profile picture button).
+      # It only runs when the repository variable PHOTO_PLUGIN is set to "true", so the normal build is unchanged.
+      # Once it has been checked on a phone, set PHOTO_PLUGIN to true in the repository settings.
+      - name: Set up Gradle for the photo picker plugin
+        if: vars.PHOTO_PLUGIN == 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build the photo picker plugin
+        if: vars.PHOTO_PLUGIN == 'true'
+        run: |
+          cd android_plugin
+          gradle --no-daemon :plugin:assembleRelease
+          mkdir -p ../android/plugins
+          cp plugin/build/outputs/aar/plugin-release.aar ../android/plugins/CallOfLegendsPhotoPicker.aar
+          # Enable the plugin in the 64-bit preset only. The 32-bit preset uses no Gradle build, and Godot needs
+          # the Gradle build to include plugins.
+          sed -i '/^\[preset\.0\.options\]$/a plugins/CallOfLegendsPhotoPicker=true' ../export_presets.cfg
+          grep -n "plugins/CallOfLegendsPhotoPicker" ../export_presets.cfg
+
+      - name: Import project
+        run: godot --headless --path . --import || true
+
+      - name: Export both APKs
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/release.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: release
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p build
+          # --install-android-build-template only works together with an export. It puts the Gradle project in
+          # android/ on the runner (the repo does not keep it). The first export installs it; the second finds it.
+          godot --headless --path . --export-release "Android 32-bit" "build/CALL_OF_LEGENDS_V2_${VERSION}_32bit.apk" --install-android-build-template
+          godot --headless --path . --export-release "Android 64-bit" "build/CALL_OF_LEGENDS_V2_${VERSION}_64bit.apk" --install-android-build-template
+          ls -la build
+          test -s "build/CALL_OF_LEGENDS_V2_${VERSION}_32bit.apk"
+          test -s "build/CALL_OF_LEGENDS_V2_${VERSION}_64bit.apk"
+
+      - name: Keep the APKs as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks-${{ steps.version.outputs.version }}
+          path: build/*.apk
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" build/*.apk --clobber
+          else
+            gh release create "$TAG" build/*.apk --title "CALL OF LEGENDS V2 $TAG" --generate-notes
+          fi

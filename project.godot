@@ -1,0 +1,76 @@
+; Engine configuration file.
+; CALL OF LEGENDS V2 — Call of Duty-inspired 3D Tactical FPS (Mobile Only)
+; Target Engine: Godot 4.8.0-stable (Android & iOS)
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="CALL OF LEGENDS V2"
+config/description="Mobile-only 3D tactical FPS for Godot 4.8.0 (Android & iOS). Includes multi-touch HUD, virtual joystick, 3 animated weapons, 4 articulated characters, 3 maps, PNG textures, WAV audio, and AnimationLibrary resources."
+config/version="1.0.30"
+run/main_scene="res://scenes/main_menu.tscn"
+config/features=PackedStringArray("4.8", "Mobile")
+config/icon="res://icon.png"
+boot_splash/bg_color=Color(0.0431373, 0.0549020, 0.0666667, 1)
+boot_splash/fullsize=true
+boot_splash/image="res://assets/ui/splash.png"
+boot_splash/use_filter=true
+
+[autoload]
+
+TouchInput="*res://autoload/touch_input.gd"
+GameManager="*res://autoload/game_manager.gd"
+AudioManager="*res://autoload/audio_manager.gd"
+LanNet="*res://autoload/lan_net.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[file_customization]
+
+folder_colors={
+"res://animations/": "purple",
+"res://assets/": "orange",
+"res://autoload/": "yellow",
+"res://characters/": "red",
+"res://scenes/": "blue",
+"res://scripts/": "green",
+"res://shaders/": "pink"
+}
+
+[input_devices]
+
+; Off so a mouse click is not also turned into a touch.
+pointing/emulate_touch_from_mouse=false
+
+[layer_names]
+
+3d_physics/layer_1="World"
+3d_physics/layer_2="Player"
+3d_physics/layer_3="Enemy"
+3d_physics/layer_4="Props"
+
+[physics]
+
+common/physics_ticks_per_second=60
+3d/default_gravity=22.0
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_environment="res://default_env.tres"
+anti_aliasing/quality/msaa_3d=1
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2

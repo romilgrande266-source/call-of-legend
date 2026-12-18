@@ -1,0 +1,33 @@
+# Render Blueprint for Call of Legend online play (1v1 and free for all) and its leaderboard.
+# Setup, once: push the WHOLE project to a GitHub repo, then Render dashboard > New > Blueprint > pick the repo > Apply.
+# Render asks for LEADERBOARD_URL during Apply. Use the leaderboard address it gives you, with https://.
+# Free instances sleep after 15 minutes without traffic, and the first join after that can take about a minute.
+services:
+  - type: web
+    name: callofl-online
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerContext: .
+    dockerfilePath: ./render/Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: LEADERBOARD_URL
+        sync: false
+      - key: LEADERBOARD_KEY
+        fromService:
+          type: web
+          name: callofl-leaderboard
+          envVarKey: LEADERBOARD_KEY
+
+  - type: web
+    name: callofl-leaderboard
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerContext: ./tools/online
+    dockerfilePath: ./tools/online/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: LEADERBOARD_KEY
+        generateValue: true
