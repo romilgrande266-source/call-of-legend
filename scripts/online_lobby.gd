@@ -1,7 +1,7 @@
 extends Control
-## Online lobby. Connect to your own server, then queue for a match (1V1 or free for all), or make a private room with
-## your own time and kill setting and share its 4-digit code. Friends are saved on this phone by name, and an invite
-## sends a friend the room code. Private rooms are not ranked.
+## Online lobby. Anyone can open it. The first time a player tries to join a match (queue, make a room, or join a
+## room), the log in or register screen opens over it, then the match carries on. Friends are saved on this phone by
+## name, and an invite sends a friend the room code. Private rooms are not ranked.
 
 const FRIENDS_PATH: String = "user://online_friends.cfg"
 
@@ -31,6 +31,8 @@ var _chat_text: Label
 var _chat_edit: LineEdit
 var _chat_lines: Array = []
 var _request_box: VBoxContainer
+var _gate: Control = null
+var _pending: Callable = Callable()
 
 
 func _ready() -> void:
@@ -41,11 +43,6 @@ func _ready() -> void:
     backdrop.draw.connect(UIKit.draw_backdrop.bind(backdrop))
     backdrop.resized.connect(backdrop.queue_redraw)
     add_child(backdrop)
-
-    if not Account.logged_in():
-        # Nobody is logged in: show the register or log in screen first. It reloads this screen after login.
-        add_child(load("res://scripts/online_gate.gd").new())
-        return
 
     var pad: Vector4 = UIKit.safe_padding()
     var margin := MarginContainer.new()
@@ -76,33 +73,21 @@ func _ready() -> void:
     head.add_child(back)
     v.add_child(head)
 
-    var status_card := UIKit.card(16)
-    var sv := VBoxContainer.new()
-    sv.add_theme_constant_override("separation", 6)
-    status_card.add_child(sv)
-    sv.add_child(UIKit.label("Matches run on your own server, over the internet, not on this phone. Type its address, then pick a mode or make a room.", 14, UIKit.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, true))
-    _status = UIKit.label("Type the server address, then pick a mode.", 17, UIKit.ACCENT)
-    sv.add_child(_status)
-    v.add_child(status_card)
+    _status = UIKit.label("Pick a mode to find a match, or make a private room.", 16, UIKit.ACCENT, HORIZONTAL_ALIGNMENT_LEFT, true)
+    v.add_child(_status)
 
     v.add_child(_build_account_card())
 
     var cols := HBoxContainer.new()
     cols.add_theme_constant_override("separation", 16)
     v.add_child(cols)
-    cols.add_child(_build_server_card())
     cols.add_child(_build_find_card())
-
-    var cols2 := HBoxContainer.new()
-    cols2.add_theme_constant_override("separation", 16)
-    v.add_child(cols2)
-    cols2.add_child(_build_custom_card())
-    cols2.add_child(_build_join_card())
+    cols.add_child(_build_private_card())
 
     _room_card = _build_room_card()
     v.add_child(_room_card)
     v.add_child(_build_friends_card())
-    v.add_child(UIKit.label(_rules_text(), 13, UIKit.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, true))
+    v.add_child(_build_advanced())
 
     LanNet.status_changed.connect(_on_status)
     Account.changed.connect(_sync_name_field)
@@ -151,7 +136,9 @@ func _build_server_card() -> Control:
 func _build_account_card() -> Control:
     var card := UIKit.card(18)
     card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    card.add_child(load("res://scripts/account_panel.gd").new())
+    var panel = load("res://scripts/account_panel.gd").new()
+    panel.login_requested.connect(func() -> void: _open_gate(Callable()))
+    card.add_child(panel)
     return card
 
 
@@ -181,24 +168,48 @@ func _build_find_card() -> Control:
     return card
 
 
-func _build_custom_card() -> Control:
+## One card for private rooms: make one with the default settings, or join one with a code. The settings are folded
+## away until a player opens them.
+func _build_private_card() -> Control:
     var card := UIKit.card(18)
     card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     var v := VBoxContainer.new()
     v.add_theme_constant_override("separation", 12)
     card.add_child(v)
-    v.add_child(UIKit.eyebrow("Custom room"))
-    _mode_btn = UIKit.button("", "secondary", 52.0)
-    _mode_btn.pressed.connect(_on_cycle_mode)
-    v.add_child(_mode_btn)
-    v.add_child(UIKit.label("Time limit", 13, UIKit.TEXT_DIM))
-    v.add_child(_stepper("minutes"))
-    v.add_child(UIKit.label("Kill target", 13, UIKit.TEXT_DIM))
-    v.add_child(_stepper("kills"))
-    var create := UIKit.button("CREATE ROOM", "primary", 60.0)
+    v.add_child(UIKit.eyebrow("Private room"))
+    var create := UIKit.button("CREATE ROOM", "secondary", 56.0)
     create.pressed.connect(_on_create_room)
     v.add_child(create)
-    v.add_child(UIKit.label("Private rooms are not ranked. A kill target of 0 means no kill limit, so the time decides.", 13, UIKit.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, true))
+
+    var settings := VBoxContainer.new()
+    settings.add_theme_constant_override("separation", 10)
+    settings.visible = false
+    _mode_btn = UIKit.button("", "secondary", 52.0)
+    _mode_btn.pressed.connect(_on_cycle_mode)
+    settings.add_child(_mode_btn)
+    settings.add_child(UIKit.label("Time limit", 13, UIKit.TEXT_DIM))
+    settings.add_child(_stepper("minutes"))
+    settings.add_child(UIKit.label("Kill target", 13, UIKit.TEXT_DIM))
+    settings.add_child(_stepper("kills"))
+    v.add_child(_toggle("ROOM SETTINGS", settings))
+    v.add_child(settings)
+
+    v.add_child(UIKit.divider())
+    v.add_child(UIKit.eyebrow("Join with a code"))
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 10)
+    _code_edit = LineEdit.new()
+    _code_edit.placeholder_text = "4-digit code"
+    _code_edit.max_length = 4
+    _code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _code_edit.custom_minimum_size = Vector2(0, 56)
+    row.add_child(_code_edit)
+    var join := UIKit.button("JOIN", "secondary", 56.0, false)
+    join.custom_minimum_size = Vector2(120, 56)
+    join.pressed.connect(_on_join_room)
+    row.add_child(join)
+    v.add_child(row)
+    v.add_child(UIKit.label("Private rooms are not ranked. Kill target 0 means no kill limit, so the time decides.", 13, UIKit.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, true))
     return card
 
 
@@ -220,23 +231,23 @@ func _stepper(which: String) -> HBoxContainer:
     return row
 
 
-func _build_join_card() -> Control:
-    var card := UIKit.card(18)
-    card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+## The server address and the player name, folded away: most players never need them.
+func _build_advanced() -> Control:
     var v := VBoxContainer.new()
     v.add_theme_constant_override("separation", 12)
-    card.add_child(v)
-    v.add_child(UIKit.eyebrow("Join a room"))
-    _code_edit = LineEdit.new()
-    _code_edit.placeholder_text = "4-digit room code"
-    _code_edit.max_length = 4
-    _code_edit.custom_minimum_size = Vector2(0, 56)
-    v.add_child(_code_edit)
-    var join := UIKit.button("JOIN ROOM", "secondary", 60.0)
-    join.pressed.connect(_on_join_room)
-    v.add_child(join)
-    v.add_child(UIKit.label("Ask the host for the code, or accept an invite from a friend below.", 13, UIKit.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, true))
-    return card
+    var body := VBoxContainer.new()
+    body.visible = false
+    body.add_child(_build_server_card())
+    v.add_child(_toggle("SERVER & NAME", body))
+    v.add_child(body)
+    return v
+
+
+## A button that shows or hides a block below it.
+func _toggle(text: String, body: Control) -> Button:
+    var b := UIKit.button(text, "ghost", 48.0)
+    b.pressed.connect(func() -> void: body.visible = not body.visible)
+    return b
 
 
 func _build_room_card() -> Control:
@@ -281,7 +292,7 @@ func _build_friends_card() -> Control:
     v.add_theme_constant_override("separation", 12)
     card.add_child(v)
     v.add_child(UIKit.eyebrow("Friends"))
-    v.add_child(UIKit.label("Send a friend request by name. The friend must be online, and can accept or decline. Friends are saved on this phone. You can invite a friend who is online and not in a match.", 13, UIKit.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, true))
+    v.add_child(UIKit.label("Add a friend by name. Friends are saved on this phone. Invite a friend who is online to your room.", 13, UIKit.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, true))
     var add_row := HBoxContainer.new()
     add_row.add_theme_constant_override("separation", 10)
     _friend_edit = LineEdit.new()
@@ -315,21 +326,41 @@ func _build_friends_card() -> Control:
     return card
 
 
-func _rules_text() -> String:
-    var one: Dictionary = LanNet.ONLINE_RULES[0]
-    var ffa: Dictionary = LanNet.ONLINE_RULES[1]
-    return "1V1: first to %d kills, or the most kills after %d minutes. Only 1V1 results count on the leaderboard. FREE FOR ALL: %d to %d players. A match starts when %d are waiting and %d seconds have passed, or as soon as %d have joined. The most kills after %d minutes wins. You respawn in both modes." % [
-        int(one["kills"]), int(one["minutes"]),
-        int(ffa["min"]), int(ffa["max"]),
-        int(ffa["min"]), int(float(ffa["wait_ms"]) / 1000.0), int(ffa["max"]),
-        int(ffa["minutes"]),
-    ]
+## Runs action now when someone is logged in. When nobody is, the log in or register screen opens over the lobby, and
+## action runs once the player has logged in. Backing out of that screen drops the action.
+func _require_login(action: Callable) -> void:
+    if Account.logged_in():
+        action.call()
+        return
+    _open_gate(action)
+
+
+func _open_gate(action: Callable) -> void:
+    if is_instance_valid(_gate):
+        return
+    _pending = action
+    _gate = load("res://scripts/online_gate.gd").new()
+    _gate.connect("finished", _on_gate_finished)
+    add_child(_gate)
+
+
+func _on_gate_finished(ok: bool) -> void:
+    _gate = null
+    var action: Callable = _pending
+    _pending = Callable()
+    if ok:
+        _status.text = "Logged in as %s." % Account.username
+        if action.is_valid():
+            action.call()
+    _refresh()
 
 
 func _on_find(mode: int) -> void:
     AudioManager.play_sfx("ui_tap")
-    LanNet.find_online_match(mode, _address_edit.text)
-    _refresh()
+    _require_login(func() -> void:
+        LanNet.find_online_match(mode, _address_edit.text)
+        _refresh()
+    )
 
 
 func _on_cancel() -> void:
@@ -372,8 +403,10 @@ func _on_cycle_mode() -> void:
 
 func _on_create_room() -> void:
     AudioManager.play_sfx("ui_tap")
-    LanNet.create_private_room(_address_edit.text, _mode, _minutes, _kills)
-    _status.text = "Making a room..."
+    _require_login(func() -> void:
+        LanNet.create_private_room(_address_edit.text, _mode, _minutes, _kills)
+        _status.text = "Making a room..."
+    )
 
 
 func _on_join_room() -> void:
@@ -382,8 +415,10 @@ func _on_join_room() -> void:
     if code.length() != 4:
         _status.text = "Type the 4-digit room code."
         return
-    LanNet.join_private_room(_address_edit.text, code)
-    _status.text = "Joining room %s..." % code
+    _require_login(func() -> void:
+        LanNet.join_private_room(_address_edit.text, code)
+        _status.text = "Joining room %s..." % code
+    )
 
 
 func _on_room_start() -> void:
@@ -432,8 +467,11 @@ func _on_invite(from_name: String, code: String) -> void:
 
 func _on_accept_invite() -> void:
     AudioManager.play_sfx("ui_tap")
-    _invite_row.visible = false
-    LanNet.join_private_room(_address_edit.text, _invite_code)
+    var code: String = _invite_code
+    _require_login(func() -> void:
+        _invite_row.visible = false
+        LanNet.join_private_room(_address_edit.text, code)
+    )
 
 
 func _has_friend(nm: String) -> bool:
