@@ -163,7 +163,7 @@ Dapat may `RESULT host PASS`, `RESULT guest PASS`, at `RESULT friend PASS`. Ang 
 
 ## Accounts: register at log in
 
-Sa online lobby, may kahon na **Account**. Mag-register gamit ang pangalan at password, o mag-log in sa dati mong account. Naka-save sa server ang profile (pangalan, coins, skins, kill effects, at loadout) tuwing may nagbago at kapag umalis ka sa laro. Kaya hindi ito mawawala kapag na-update o na-reinstall ang game: mag-log in lang ulit gamit ang parehong pangalan at password.
+Bukas ang online lobby kahit hindi naka-log in. Kapag sumali ka sa match (1V1, free for all, o room) habang naka-logout, lalabas ang login screen; mag-register gamit ang pangalan at password, o mag-log in sa dati mong account, at tuloy agad ang match mo. Makikita rin ang **Account** sa taas ng lobby para mag-log in o mag-log out. Naka-save sa server ang profile (pangalan, coins, skins, kill effects, at loadout) tuwing may nagbago at kapag umalis ka sa laro. Kaya hindi ito mawawala kapag na-update o na-reinstall ang game: mag-log in lang ulit gamit ang parehong pangalan at password.
 
 Pag-login, papalitan ng naka-save na profile ang laman ng phone na iyon.
 
