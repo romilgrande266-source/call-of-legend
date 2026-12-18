@@ -42,6 +42,11 @@ func _ready() -> void:
     backdrop.resized.connect(backdrop.queue_redraw)
     add_child(backdrop)
 
+    if not Account.logged_in():
+        # Nobody is logged in: show the register or log in screen first. It reloads this screen after login.
+        add_child(load("res://scripts/online_gate.gd").new())
+        return
+
     var pad: Vector4 = UIKit.safe_padding()
     var margin := MarginContainer.new()
     margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
