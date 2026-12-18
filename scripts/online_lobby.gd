@@ -80,6 +80,8 @@ func _ready() -> void:
     sv.add_child(_status)
     v.add_child(status_card)
 
+    v.add_child(_build_account_card())
+
     var cols := HBoxContainer.new()
     cols.add_theme_constant_override("separation", 16)
     v.add_child(cols)
@@ -98,6 +100,7 @@ func _ready() -> void:
     v.add_child(UIKit.label(_rules_text(), 13, UIKit.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, true))
 
     LanNet.status_changed.connect(_on_status)
+    Account.changed.connect(_sync_name_field)
     LanNet.queue_changed.connect(_on_queue)
     LanNet.private_changed.connect(_on_private)
     LanNet.lobby_notice.connect(_on_notice)
@@ -138,6 +141,18 @@ func _build_server_card() -> Control:
     save.pressed.connect(_on_save_name)
     v.add_child(save)
     return card
+
+
+func _build_account_card() -> Control:
+    var card := UIKit.card(18)
+    card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    card.add_child(load("res://scripts/account_panel.gd").new())
+    return card
+
+
+func _sync_name_field() -> void:
+    if is_instance_valid(_name_edit):
+        _name_edit.text = GameManager.profile_name
 
 
 func _build_find_card() -> Control:
@@ -326,6 +341,10 @@ func _on_back() -> void:
 
 func _on_save_name() -> void:
     AudioManager.play_sfx("ui_tap")
+    if Account.logged_in():
+        _name_edit.text = GameManager.profile_name
+        _status.text = "Your name is your account name: %s" % Account.username
+        return
     LanNet.set_online_name(_name_edit.text)
     _name_edit.text = GameManager.profile_name
     _status.text = "Name saved as %s." % LanNet.my_name()

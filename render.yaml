@@ -31,3 +31,9 @@ services:
     envVars:
       - key: LEADERBOARD_KEY
         generateValue: true
+      # Accounts: paste the Neon connection string here after Apply (see README_ONLINE.md, "Accounts").
+      - key: DATABASE_URL
+        sync: false
+      # Secret for the private admin page: /admin?key=VALUE. Find it in this page's Environment after Apply.
+      - key: ADMIN_KEY
+        generateValue: true
