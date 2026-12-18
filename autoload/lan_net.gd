@@ -81,6 +81,10 @@ var _online_address: String = ""
 var _online_retries: int = 0
 ## The mode to search for again after a failed attempt, or -1. Cleared when the search is cancelled.
 var _retry_mode: int = -1
+## Client only: true while a retry is waiting. _retry_action is the private room action (create, join or invite
+## accept) to run once the retry connects, so a sleeping server does not drop it.
+var _retry_pending: bool = false
+var _retry_action: Callable = Callable()
 var _keepalive_timer: float = 0.0
 ## Server only: one queue of peer ids per mode, when each queue's first player started waiting, and names by peer id.
 var _queues: Array = [[], []]
@@ -409,11 +413,16 @@ func name_of(pid: int) -> String:
 
 
 ## The other phone's player that a shot or blast collider belongs to, or null.
+## The hit zones are fitted to the rig's bones (see HitZones), so the collider's direct parent is a bone, not the
+## RemotePlayer. Walk up the tree until the RemotePlayer is found.
 func remote_of_collider(col: Object) -> RemotePlayer:
-    if col is Node and (col as Node).has_meta("net_peer"):
-        var av: Node = (col as Node).get_parent()
-        if av is RemotePlayer:
-            return av as RemotePlayer
+    if not (col is Node) or not (col as Node).has_meta("net_peer"):
+        return null
+    var n: Node = col as Node
+    while n != null:
+        if n is RemotePlayer:
+            return n as RemotePlayer
+        n = n.get_parent()
     return null
 
 
@@ -617,7 +626,12 @@ func _h2c_death(victim: int, shooter: int, weapon: String, is_head: bool) -> voi
 func _on_connected() -> void:
     if online:
         _online_retries = 0
+        _c2s_set_name.rpc_id(1, my_name())
         status_changed.emit("Connected to the online server.")
+        if _pending_online.is_valid():
+            var action: Callable = _pending_online
+            _pending_online = Callable()
+            action.call()
         if _search_mode >= 0:
             _c2s_queue.rpc_id(1, _search_mode, my_name())
         return
@@ -651,6 +665,7 @@ func _sync_lobby(state: Dictionary) -> void:
 func _on_peer_disconnected(id: int) -> void:
     if dedicated:
         _server_leave(id)
+        _s_names.erase(id)
         return
     var av = _avatars.get(id)
     if av != null and is_instance_valid(av):
@@ -663,11 +678,17 @@ func _on_peer_disconnected(id: int) -> void:
 
 func _on_connection_failed() -> void:
     var was_online: bool = online
+    var pending: Callable = _pending_online
+    _pending_online = Callable()
+    private_room = {}
+    private_changed.emit({})
     var wanted: int = _search_mode
     leave_room()
-    if was_online and wanted >= 0 and _online_retries < ONLINE_RETRIES:
+    if was_online and (wanted >= 0 or pending.is_valid()) and _online_retries < ONLINE_RETRIES:
         _online_retries += 1
         _retry_mode = wanted
+        _retry_action = pending
+        _retry_pending = true
         status_changed.emit("The online server is starting up. Trying again (%d of %d)..." % [_online_retries, ONLINE_RETRIES])
         get_tree().create_timer(ONLINE_RETRY_SECONDS).timeout.connect(_retry_online)
         return
@@ -679,6 +700,8 @@ func _on_connection_failed() -> void:
 
 func _on_server_disconnected() -> void:
     var was_online: bool = online
+    private_room = {}
+    private_changed.emit({})
     var was_playing: bool = online_room_id >= 0
     # End the match before leaving, so the result screen still knows it is an online match.
     if was_online and was_playing and GameManager.match_active:
@@ -931,6 +954,11 @@ func online_connect(address: String) -> bool:
 ## Puts this phone in the queue for a mode (0 = 1V1, 1 = FREE FOR ALL). Connects first when it is not connected yet.
 func find_online_match(mode: int, address: String) -> bool:
     _retry_mode = -1
+    _retry_pending = false
+    _retry_action = Callable()
+    if not private_room.is_empty():
+        private_room = {}
+        private_changed.emit({})
     _online_retries = 0
     var m: int = clampi(mode, 0, ONLINE_RULES.size() - 1)
     var st: int = _peer_status()
@@ -949,18 +977,26 @@ func find_online_match(mode: int, address: String) -> bool:
 
 ## Tries the online server again after a failed attempt, if the phone is still searching for a match.
 func _retry_online() -> void:
-    if _retry_mode < 0:
+    if not _retry_pending:
         return
+    _retry_pending = false
     var mode: int = _retry_mode
+    var action: Callable = _retry_action
     _retry_mode = -1
+    _retry_action = Callable()
     if online_connect(_online_address):
-        _search_mode = mode
+        if mode >= 0:
+            _search_mode = mode
+        if action.is_valid():
+            _pending_online = action
 
 
 ## Takes this phone out of the queue. It stays connected to the server.
 func cancel_online_search() -> void:
     _search_mode = -1
     _retry_mode = -1
+    _retry_pending = false
+    _retry_action = Callable()
     queue_count = 0
     queue_changed.emit(0, 0)
     if _peer_status() == MultiplayerPeer.CONNECTION_CONNECTED:
@@ -970,6 +1006,8 @@ func cancel_online_search() -> void:
 ## Leaves the online lobby: stops searching and closes the connection. Do not call it during a match.
 func leave_online() -> void:
     cancel_online_search()
+    private_room = {}
+    private_changed.emit({})
     if online:
         leave_room()
 
@@ -1033,6 +1071,11 @@ func _server_start_room(mode: int) -> void:
     for i in range(count):
         members.append(int(q.pop_front()))
     _queue_since[mode] = Time.get_ticks_msec() if not q.is_empty() else 0
+    _server_open_room(mode, members, int(rule["minutes"]), int(rule["kills"]), true)
+
+
+## Starts a room for these players with these settings. Private rooms pass ranked = false, so they stay off the leaderboard.
+func _server_open_room(mode: int, members: Array, minutes: int, kill_target: int, ranked: bool) -> void:
     var rid: int = _next_room_id
     _next_room_id += 1
     var names: Dictionary = {}
@@ -1041,8 +1084,6 @@ func _server_start_room(mode: int) -> void:
         names[pid] = String(_s_names.get(pid, "OP"))
         scores[pid] = {"kills": 0, "deaths": 0}
         _room_of[pid] = rid
-    var minutes: int = int(rule["minutes"])
-    var kill_target: int = int(rule["kills"])
     var map_index: int = randi() % MAPS.size()
     var room: Dictionary = {
         "mode": mode,
@@ -1054,6 +1095,7 @@ func _server_start_room(mode: int) -> void:
         "scores": scores,
         "time_left": float(minutes) * 60.0,
         "match_id": "m%d%d%d" % [int(Time.get_unix_time_from_system()), rid, randi() % 100000],
+        "ranked": ranked,
     }
     _s_rooms[rid] = room
     print("[online] Room %d started: %s with %d players on %s." % [rid, mode_name(mode), members.size(), map_name(map_index)])
@@ -1126,7 +1168,7 @@ func _server_end_room(rid: int, winner: int) -> void:
 ## players left ends with the last one as the winner.
 func _server_leave(pid: int) -> void:
     _dequeue(pid)
-    _s_names.erase(pid)
+    _lobby_leave(pid)
     if not _room_of.has(pid):
         return
     var rid: int = int(_room_of[pid])
@@ -1162,7 +1204,7 @@ func _send_queue_status(mode: int) -> void:
 ## Posts a finished 1v1 to the leaderboard server on the same VPS. The URL and key come from the server's environment,
 ## so the key never ships inside the game. Free for all matches are not ranked.
 func _post_result(room: Dictionary, winner: int) -> void:
-    if int(room["mode"]) != 0:
+    if int(room["mode"]) != 0 or not bool(room.get("ranked", true)):
         return
     var url: String = OS.get_environment("LEADERBOARD_URL").strip_edges().rstrip("/")
     if url != "" and not url.begins_with("http"):
@@ -1215,6 +1257,7 @@ func _c2s_queue(mode: int, name_text: String) -> void:
         return
     var m: int = clampi(mode, 0, ONLINE_RULES.size() - 1)
     _dequeue(sender)
+    _lobby_leave(sender)
     _s_names[sender] = name_text.strip_edges().substr(0, 16)
     var q: Array = _queues[m]
     q.append(sender)
@@ -1259,6 +1302,7 @@ func _s2c_match_start(room_id: int, mode: int, map_index: int, minutes: int, kil
         return
     online_room_id = room_id
     online_kill_target = kill_target
+    private_room = {}
     room_mode = mode
     players = names
     _search_mode = -1
@@ -1285,3 +1329,374 @@ func _s2c_match_end(room_id: int, winner: int) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _h2c_peer_left(pid: int) -> void:
     _on_peer_disconnected(pid)
+
+
+# ---- private rooms and friends (online)
+# A host makes a room with its own time and kill setting and gets a 4-digit code. Friends join with that code, and the
+# host starts the match. Private matches are not ranked. A friend is found by the name they set on the server, so only
+# friends who are connected can be invited. Every phone sends its name to the server when it connects.
+
+## Custom room limits: the time in minutes, and the highest kill target. A kill target of 0 means no kill limit.
+const CUSTOM_MINUTES_MIN: int = 1
+const CUSTOM_MINUTES_MAX: int = 15
+const CUSTOM_KILLS_MAX: int = 30
+## Server only: private rooms by their 4-digit code, and the code of the room each waiting phone is in.
+var _s_lobbies: Dictionary = {}
+var _lobby_of: Dictionary = {}
+## Client only: the private room this phone is in ({} when it is in none), and an action to run once it connects.
+var private_room: Dictionary = {}
+var _pending_online: Callable = Callable()
+signal private_changed(state: Dictionary)
+signal lobby_notice(text: String)
+signal invite_received(from_name: String, code: String)
+
+
+## ---- client side
+
+## True when this phone made the private room it is in.
+func private_is_host() -> bool:
+    return not private_room.is_empty() and int(private_room["host"]) == multiplayer.get_unique_id()
+
+
+## Runs action once this phone is connected to the online server. Connects first when it is not connected.
+func _with_server(address: String, action: Callable) -> void:
+    if _peer_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+        action.call()
+        return
+    _pending_online = action
+    if _peer_status() != MultiplayerPeer.CONNECTION_CONNECTING:
+        online_connect(address)
+
+
+## Makes a private room with this time and kill target. Its 4-digit code arrives through private_changed.
+func create_private_room(address: String, mode: int, minutes: int, kill_target: int) -> void:
+    cancel_online_search()
+    _with_server(address, func() -> void:
+        _c2s_create_room.rpc_id(1, mode, minutes, kill_target)
+    )
+
+
+## Joins a private room by its 4-digit code.
+func join_private_room(address: String, code: String) -> void:
+    cancel_online_search()
+    _with_server(address, func() -> void:
+        _c2s_join_room.rpc_id(1, code)
+    )
+
+
+## The host starts its private room. It needs at least two players.
+func start_private_room() -> void:
+    if _peer_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+        _c2s_start_room.rpc_id(1)
+
+
+## Leaves the private room. When the host leaves, the room closes for everyone.
+func leave_private_room() -> void:
+    if _peer_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+        _c2s_leave_room.rpc_id(1)
+    private_room = {}
+    private_changed.emit({})
+
+
+## Invites a friend by name. The friend must be online and not in a match.
+func invite_friend(friend_name: String) -> void:
+    if _peer_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+        _c2s_invite.rpc_id(1, friend_name)
+
+
+## Saves the operator's name, and tells the server so friends can find it.
+func set_online_name(text: String) -> void:
+    GameManager.set_profile_name(text)
+    if _peer_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+        _c2s_set_name.rpc_id(1, my_name())
+
+
+@rpc("authority", "call_remote", "reliable")
+func _s2c_lobby(state: Dictionary) -> void:
+    private_room = state
+    private_changed.emit(state)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _s2c_lobby_error(text: String) -> void:
+    lobby_notice.emit(text)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _s2c_invite(from_name: String, code: String) -> void:
+    invite_received.emit(from_name, code)
+
+
+## ---- server side
+
+## Takes a phone out of its private room. When the host leaves, the room closes for the players left in it.
+func _lobby_leave(pid: int) -> void:
+    if not _lobby_of.has(pid):
+        return
+    var code: String = String(_lobby_of[pid])
+    _lobby_of.erase(pid)
+    if not _s_lobbies.has(code):
+        return
+    var lobby: Dictionary = _s_lobbies[code]
+    var members: Array = lobby["members"]
+    members.erase(pid)
+    if int(lobby["host"]) == pid or members.is_empty():
+        _s_lobbies.erase(code)
+        for m in members:
+            _lobby_of.erase(int(m))
+            _s2c_lobby_error.rpc_id(int(m), "The host closed the room.")
+            _s2c_lobby.rpc_id(int(m), {})
+        return
+    _send_lobby(code)
+
+
+## Sends the state of a private room to everyone in it.
+func _send_lobby(code: String) -> void:
+    var lobby: Dictionary = _s_lobbies[code]
+    var names: Dictionary = {}
+    for pid in lobby["members"]:
+        names[int(pid)] = String(_s_names.get(int(pid), "OP"))
+    var state: Dictionary = {
+        "code": code,
+        "host": int(lobby["host"]),
+        "mode": int(lobby["mode"]),
+        "minutes": int(lobby["minutes"]),
+        "kill_target": int(lobby["kill_target"]),
+        "names": names,
+    }
+    for pid in lobby["members"]:
+        _s2c_lobby.rpc_id(int(pid), state)
+
+
+## A phone makes a private room with its own time limit and kill target.
+@rpc("any_peer", "reliable")
+func _c2s_create_room(mode: int, minutes: int, kill_target: int) -> void:
+    if not dedicated:
+        return
+    var sender: int = multiplayer.get_remote_sender_id()
+    if _room_of.has(sender):
+        _s2c_lobby_error.rpc_id(sender, "Finish your match first.")
+        return
+    _dequeue(sender)
+    _lobby_leave(sender)
+    var code: String = ""
+    for _try in range(100):
+        var c: String = str(randi_range(1000, 9999))
+        if not _s_lobbies.has(c):
+            code = c
+            break
+    if code == "":
+        _s2c_lobby_error.rpc_id(sender, "No room code is free. Try again.")
+        return
+    _s_lobbies[code] = {
+        "host": sender,
+        "mode": clampi(mode, 0, ONLINE_RULES.size() - 1),
+        "minutes": clampi(minutes, CUSTOM_MINUTES_MIN, CUSTOM_MINUTES_MAX),
+        "kill_target": clampi(kill_target, 0, CUSTOM_KILLS_MAX),
+        "members": [sender],
+    }
+    _lobby_of[sender] = code
+    _send_lobby(code)
+
+
+## A phone joins a private room by its code.
+@rpc("any_peer", "reliable")
+func _c2s_join_room(code_text: String) -> void:
+    if not dedicated:
+        return
+    var sender: int = multiplayer.get_remote_sender_id()
+    if _room_of.has(sender):
+        _s2c_lobby_error.rpc_id(sender, "Finish your match first.")
+        return
+    var code: String = code_text.strip_edges()
+    if not _s_lobbies.has(code):
+        _s2c_lobby_error.rpc_id(sender, "No room with that code.")
+        return
+    if String(_lobby_of.get(sender, "")) == code:
+        _send_lobby(code)
+        return
+    var lobby: Dictionary = _s_lobbies[code]
+    var members: Array = lobby["members"]
+    if members.size() >= int(ONLINE_RULES[int(lobby["mode"])]["max"]):
+        _s2c_lobby_error.rpc_id(sender, "That room is full.")
+        return
+    _dequeue(sender)
+    _lobby_leave(sender)
+    members.append(sender)
+    _lobby_of[sender] = code
+    _send_lobby(code)
+
+
+## The host starts its private room. Needs at least two players.
+@rpc("any_peer", "reliable")
+func _c2s_start_room() -> void:
+    if not dedicated:
+        return
+    var sender: int = multiplayer.get_remote_sender_id()
+    if not _lobby_of.has(sender):
+        return
+    var code: String = String(_lobby_of[sender])
+    var lobby: Dictionary = _s_lobbies[code]
+    if int(lobby["host"]) != sender:
+        return
+    var members: Array = lobby["members"].duplicate()
+    if members.size() < 2:
+        _s2c_lobby_error.rpc_id(sender, "You need at least 2 players to start.")
+        return
+    _s_lobbies.erase(code)
+    for pid in members:
+        _lobby_of.erase(int(pid))
+    _server_open_room(int(lobby["mode"]), members, int(lobby["minutes"]), int(lobby["kill_target"]), false)
+
+
+## A phone leaves its private room.
+@rpc("any_peer", "reliable")
+func _c2s_leave_room() -> void:
+    if dedicated:
+        _lobby_leave(multiplayer.get_remote_sender_id())
+
+
+## A host invites a friend by name. The friend must be online and not in a match.
+@rpc("any_peer", "reliable")
+func _c2s_invite(friend_name: String) -> void:
+    if not dedicated:
+        return
+    var sender: int = multiplayer.get_remote_sender_id()
+    if not _lobby_of.has(sender):
+        return
+    var want: String = friend_name.strip_edges().to_lower()
+    for pid in _s_names.keys():
+        if int(pid) == sender or String(_s_names[pid]).to_lower() != want:
+            continue
+        if _room_of.has(int(pid)):
+            _s2c_lobby_error.rpc_id(sender, "%s is in a match right now." % friend_name)
+        else:
+            _s2c_invite.rpc_id(int(pid), String(_s_names.get(sender, "OP")), String(_lobby_of[sender]))
+            _s2c_lobby_error.rpc_id(sender, "Invite sent to %s." % friend_name)
+        return
+    _s2c_lobby_error.rpc_id(sender, "%s is not online right now." % friend_name)
+
+
+## A phone tells the server its name, so friends can find it.
+@rpc("any_peer", "reliable")
+func _c2s_set_name(name_text: String) -> void:
+    if not dedicated:
+        return
+    var clean: String = name_text.strip_edges().substr(0, 16)
+    _s_names[multiplayer.get_remote_sender_id()] = clean if clean != "" else "OP"
+
+
+# ---- chat and friend requests (online)
+# Chat goes to the players of the same private room or match. A friend request goes to a player who is online, by
+# name, and they can accept or decline it. A request that arrives while the Online lobby is closed is kept in
+# pending_requests until the lobby opens.
+
+signal chat_received(from_name: String, text: String)
+signal friend_request_received(from_name: String)
+signal friend_accepted(by_name: String)
+## Client only: friend requests not answered yet, by the sender's name.
+var pending_requests: Array = []
+## Server only: the time each phone last sent a chat line, to slow down spam.
+var _chat_last: Dictionary = {}
+
+
+## Sends a chat line to the other players in this private room or match.
+func send_chat(text: String) -> void:
+    if _peer_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+        _c2s_chat.rpc_id(1, text)
+
+
+## Asks an online player to be your friend. The request waits until they accept or decline.
+func send_friend_request(friend_name: String) -> void:
+    if _peer_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+        _c2s_friend_request.rpc_id(1, friend_name)
+    else:
+        lobby_notice.emit("Connect to the online server first.")
+
+
+## Answers a friend request. Accepting tells the sender, and the request leaves the waiting list either way.
+func answer_friend_request(requester_name: String, accept: bool) -> void:
+    pending_requests.erase(requester_name)
+    if _peer_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+        _c2s_friend_answer.rpc_id(1, requester_name, accept)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _s2c_chat(from_name: String, text: String) -> void:
+    chat_received.emit(from_name, text)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _s2c_friend_request(from_name: String) -> void:
+    if pending_requests.has(from_name):
+        return
+    pending_requests.append(from_name)
+    friend_request_received.emit(from_name)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _s2c_friend_accepted(by_name: String) -> void:
+    friend_accepted.emit(by_name)
+
+
+## Server: the online phones whose name matches want (lowercase), leaving out one phone.
+func _peers_named(want: String, exclude: int) -> Array:
+    var out: Array = []
+    for pid in _s_names.keys():
+        if int(pid) != exclude and String(_s_names[pid]).to_lower() == want:
+            out.append(int(pid))
+    return out
+
+
+## A phone sends a chat line. Server only. It goes to the players of its private room or its match.
+@rpc("any_peer", "reliable")
+func _c2s_chat(text: String) -> void:
+    if not dedicated:
+        return
+    var sender: int = multiplayer.get_remote_sender_id()
+    var now: int = Time.get_ticks_msec()
+    if now - int(_chat_last.get(sender, -10000)) < 700:
+        return
+    var clean: String = text.strip_edges().substr(0, 120)
+    if clean == "":
+        return
+    var members: Array = []
+    if _lobby_of.has(sender):
+        members = _s_lobbies[String(_lobby_of[sender])]["members"]
+    elif _room_of.has(sender) and _s_rooms.has(int(_room_of[sender])):
+        members = _s_rooms[int(_room_of[sender])]["members"]
+    else:
+        return
+    _chat_last[sender] = now
+    var from_name: String = String(_s_names.get(sender, "OP"))
+    for m in members:
+        _s2c_chat.rpc_id(int(m), from_name, clean)
+
+
+## A phone asks an online player to be its friend. Server only.
+@rpc("any_peer", "reliable")
+func _c2s_friend_request(friend_name: String) -> void:
+    if not dedicated:
+        return
+    var sender: int = multiplayer.get_remote_sender_id()
+    var found: Array = _peers_named(friend_name.strip_edges().to_lower(), sender)
+    if found.is_empty():
+        _s2c_lobby_error.rpc_id(sender, "%s is not online right now." % friend_name)
+    elif found.size() > 1:
+        _s2c_lobby_error.rpc_id(sender, "More than one online player is called %s. Ask them to change their name." % friend_name)
+    else:
+        _s2c_friend_request.rpc_id(int(found[0]), String(_s_names.get(sender, "OP")))
+        _s2c_lobby_error.rpc_id(sender, "Friend request sent to %s." % friend_name)
+
+
+## A phone answers a friend request. Server only. Only an accept is passed on to the sender.
+@rpc("any_peer", "reliable")
+func _c2s_friend_answer(requester_name: String, accept: bool) -> void:
+    if not dedicated or not accept:
+        return
+    var sender: int = multiplayer.get_remote_sender_id()
+    var found: Array = _peers_named(requester_name.strip_edges().to_lower(), sender)
+    if found.size() != 1:
+        _s2c_lobby_error.rpc_id(sender, "%s is no longer online." % requester_name)
+        return
+    _s2c_friend_accepted.rpc_id(int(found[0]), String(_s_names.get(sender, "OP")))

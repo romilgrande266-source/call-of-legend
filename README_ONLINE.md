@@ -13,6 +13,9 @@ Ang server ay ang mismong project na tumatakbo nang walang screen (headless), ga
 - Random ang map sa bawat match: SECTOR 09, KILLHOUSE o SHIPMENT.
 - Ang server ang nagbibilang ng kills at nagpapasya ng panalo, kaya pareho ang nakikita ng lahat.
 - Ang online server ay gumagamit na ng WebSocket. Ang LAN mode ay nananatiling ENet tulad ng dati.
+- **Pribadong room:** gumawa ng room na may sarili mong oras at kill target, tapos i-share ang 4-digit na code. Hindi ito ranked.
+- **Chat sa room:** makikita ng mga nasa room mo ang mensahe mo habang nasa lobby. Hanggang 120 letra, isang mensahe kada 0.7 segundo.
+- **Kaibigan:** magpadala ng friend request sa online na player gamit ang pangalan nila. Kapag tinanggap, nase-save sa phone mo ang kaibigan. Puwede mo ring i-invite ang kaibigan sa room mo.
 
 ## Ano ang nasubukan na
 
@@ -22,8 +25,13 @@ Nasubukan sa Godot 4.8 sa Linux, headless, gamit ang parehong daan na dadaanan n
 - **FREE FOR ALL:** tatlong player ang nagsimula pagkatapos ng 15 segundo, at natapos nang tama ang room nang umalis silang lahat.
 - **Leaderboard:** tama ang tala ng 1V1 sa leaderboard server, at hindi naitala ang FREE FOR ALL.
 - **Cold start:** nang tumanggi muna ang server ng ilang segundo, nagpatuloy ang laro at nakapasok ang player pagkatapos ng ilang pagsubok.
+- **Pribadong room:** gumawa, sumali gamit ang code, nag-chat, nag-start, at natapos ang match. Hindi ito napunta sa leaderboard.
+- **Friend request:** naipadala at natanggap ang accept.
+- **Cold start ng pribadong room:** nakakuha ng room code kahit natutulog pa ang server. Nag-retry ito nang tatlong beses bago nagtagumpay.
+- **Leaderboard sa sariling VPS:** tama ang panalo ng ranked 1v1 sa `leaderboard_server.py`, at hindi naitala ang pribadong room.
 
 **Hindi pa nasusubukan:**
+- ang Invite button at ang Decline sa friend request sa totoong laro,
 - ang Docker build sa Render (walang Docker daemon sa test environment),
 - ang Render mismo, kasama ang HTTPS na pagpost ng resulta sa leaderboard,
 - ang laro sa totoong phone at sa APK,
@@ -40,6 +48,8 @@ Nasubukan sa Godot 4.8 sa Linux, headless, gamit ang parehong daan na dadaanan n
   - Hindi na naka-ignore ang `android/plugins/`. Kailangan ito ng photo picker plugin sa GitHub build.
   - Naka-version na ang `.import` files, ayon sa dokumentasyon ng Godot, para pareho ang import settings sa bawat makina.
 - `tools/online/online_probe.gd`: test tool para sa server (tingnan sa Hakbang 4).
+- `autoload/lan_net.gd`: nag-retry na rin ang pribadong room (gumawa, sumali, at tanggapin ang invite) kapag natutulog ang server. Dati, bumabagsak agad ang "Create room" kapag natutulog ang server at kailangang pindutin ulit. Ang matchmaking lang ang may retry dati.
+- `tools/online/private_probe.gd`: bagong test tool para sa pribadong room, chat, friend request, at cold start (tingnan sa dulo).
 
 ## Opsyon 1: Render (walang VPS)
 
@@ -92,6 +102,16 @@ Buksan ang **TCP** port 7790 sa firewall at security group (hindi UDP): `sudo uf
 
 Para sa permanenteng takbo, gumawa ng systemd service na may `ExecStart` na kapareho ng ikalawang linya. Ilagay ang `LEADERBOARD_URL` at `LEADERBOARD_KEY` sa `EnvironmentFile`.
 
+### Leaderboard sa sarili mong VPS
+
+Ang leaderboard ay maliit na Python 3 na serbisyo (`tools/online/leaderboard_server.py`), walang kailangang i-install. Patakbuhin ito sa VPS, sa localhost lang:
+
+```
+LEADERBOARD_KEY=palitan-ng-mahabang-susi LEADERBOARD_HOST=127.0.0.1 LEADERBOARD_PORT=8080 LEADERBOARD_FILE=/opt/callofl/leaderboard.json python3 /opt/callofl/tools/online/leaderboard_server.py
+```
+
+Sa `EnvironmentFile` ng game server, ilagay ang parehong susi at `LEADERBOARD_URL=http://127.0.0.1:8080`. Huwag buksan ang port 8080 sa labas, dahil ang game server lang ang dapat makapag-post dito.
+
 ## Paano laruin
 
 1. PLAY > ONLINE MATCH.
@@ -99,6 +119,10 @@ Para sa permanenteng takbo, gumawa ng systemd service na may `ExecStart` na kapa
 3. Pumili ng **1V1** o **FREE FOR ALL**. Kapag hinahanap ang match, may nakikitang bilang ng naghihintay.
 4. Kapag nahanap na ang match, awtomatikong maglo-load ang map.
 5. Kapag natapos, BACK TO LOBBY ang button para bumalik sa queue.
+6. Gustong gumawa ng sariling room? Piliin ang MODE, ang oras, at ang kill target sa **Custom room**, tapos pindutin ang CREATE ROOM. Ibigay ang 4-digit na code sa kaibigan mo.
+7. Sumali sa room: i-type ang code sa **Join a room**, o pindutin ang JOIN sa invite ng kaibigan.
+8. Ang host ang nagpa-start ng match gamit ang START MATCH, kapag dalawa na o higit pa ang nasa room.
+9. Kaibigan: i-type ang pangalan sa **Friends** at pindutin ang ADD. Kailangang nakakonekta ka na sa server (pindutin muna ang CREATE ROOM o FIND MATCH). Kapag online ang kaibigan at wala sa match, puwede mo siyang i-INVITE.
 
 **Forfeit:** kung aalis ka sa match bago matapos (PAUSE > menu), talo ka at mananalo ang kalaban. Sa 1V1, ang natira ang panalo. Sa Free for All, natatapos ang match kapag dalawa na lang ang natira.
 
@@ -110,6 +134,11 @@ Para sa permanenteng takbo, gumawa ng systemd service na may `ExecStart` na kapa
 - Walang reconnect sa gitna ng match. Kapag naputol ang koneksyon habang naglalaro, tapos na ang match para sa player na iyon. Sa lobby, puwede ulit maghanap ng match.
 - Walang login. Ang pangalan sa leaderboard ay galing sa profile mo.
 - Ang bawat phone ay kailangang nasa parehong build ng server. Kapag nagpalit ka ng code ng server, i-export ulit ang APK ng lahat.
+- **Pangalan ang basehan ng friend request at invite.** Hindi unique ang pangalan. Kapag dalawa ang online na player na pareho ang pangalan, hindi maipapadala ang request, at may lalabas na mensahe.
+- **Naka-save ang kaibigan sa phone lang**, hindi sa server. Magkakaiba ang listahan sa bawat phone.
+- **Hindi nakikita ang chat habang nasa match.** Nasa lobby lang ang chat box.
+- **Walang moderation ang chat.** May limit lang sa haba at bilis ng pagpadala.
+- **Kailangang nakakonekta ka na sa server** bago makapagpadala ng friend request o invite.
 
 ## Kapag may problema
 
@@ -117,3 +146,17 @@ Para sa permanenteng takbo, gumawa ng systemd service na may `ExecStart` na kapa
 - **Hindi napupunta sa leaderboard ang 1V1:** tingnan ang Logs ng `callofl-online` sa Render. Tama ba ang `LEADERBOARD_URL`? Pareho ba ang `LEADERBOARD_KEY` ng dalawang service?
 - **Tingnan ang log ng server:** dapat may lumabas na `[online] Server is listening on WebSocket port 24580`.
 - **Hindi tumutugon ang probe:** patakbuhin muna ang browser check. Kung `ok` ang browser pero hindi pa rin, tingnan ang Logs ng `callofl-online`.
+- **Hindi maipadala ang friend request o invite:** pindutin muna ang CREATE ROOM o FIND MATCH para makakonekta sa server. Tiyakin din na tama ang pangalan ng kaibigan.
+- **Hindi makasali sa room code:** tiyakin na 4 na digit ang code at tama ang server address. Kung natutulog ang Render, maghintay ng isang minuto. Susubukan ulit ang koneksyon nang hanggang 4 na beses.
+
+## Test ng pribadong room, chat, at kaibigan
+
+Gamitin ito sa computer na may Godot 4.8, sa folder ng project. Tatlong terminal, isa-isang patakbuhin. Para sa Render, idagdag ang `--address=wss://callofl-online.onrender.com`. Sa lokal na server, ang default ay `ws://127.0.0.1:24580`.
+
+```
+godot --headless --path . --script res://tools/online/private_probe.gd -- --role=host --name=Hana
+godot --headless --path . --script res://tools/online/private_probe.gd -- --role=guest --name=Ben
+godot --headless --path . --script res://tools/online/private_probe.gd -- --role=friend --name=Cara
+```
+
+Dapat may `RESULT host PASS`, `RESULT guest PASS`, at `RESULT friend PASS`. Ang `--role=cold --name=Dana` ay nagpapakita kung nag-retry ang koneksyon kapag walang server.

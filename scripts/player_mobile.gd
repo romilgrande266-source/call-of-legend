@@ -697,6 +697,9 @@ func _register_hit(owners: Dictionary, target: Node, col: Object, pt: Vector3, b
 		(target as EnemyAI).take_damage(dmg, is_head, String(spec["short"]))
 	else:
 		LanNet.report_hit((target as RemotePlayer).peer_id, dmg, is_head, String(spec["short"]), camera.global_position)
+		# Same feedback as an enemy hit, so the shooter sees and hears that the shot landed.
+		AudioManager.play_sfx("headshot" if is_head else "hitmarker", -4.0)
+		GameManager.hitmarker_triggered.emit("headshot" if is_head else "hit")
 	VfxManager.spawn_impact(get_parent(), pt, Color("b83227"), 4)
 	var key: int = target.get_instance_id()
 	var o: Dictionary = owners.get(key, {"node": target, "dmg": 0.0, "head": false, "wall": false})
