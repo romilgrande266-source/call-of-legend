@@ -25,6 +25,7 @@ Endpoints:
     GET  /admin/backup?key=KEY   -> JSON backup (salted password hashes, never plain passwords)
     POST /admin/restore          -> {"key", "data"} adds accounts from a backup; existing names are skipped
     POST /admin/delete           -> {"key", "name"} removes an account and its logins
+    POST /admin/role             -> {"key", "name", "role"} sets developer, admin or member
 
 Only results from real online matches are accepted: exactly two different players per match, no bots.
 """
@@ -47,6 +48,13 @@ DATA_FILE = os.environ.get("LEADERBOARD_FILE", os.path.join(HERE, "leaderboard.j
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 ACCOUNT_FILE = os.environ.get("ACCOUNT_FILE", os.path.join(HERE, "accounts.sqlite3"))
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "")
+
+ROLES = ("developer", "admin", "member")
+DEFAULT_ROLE = "member"
+
+
+def _valid_role(value):
+    return value if value in ROLES else DEFAULT_ROLE
 
 MAX_BODY = 2048                    # /result
 MAX_ACCOUNT_BODY = 131072          # account calls, with the profile inside
@@ -185,7 +193,8 @@ def check_password(password, salt_hex, hash_hex):
 
 SCHEMA = [
     "CREATE TABLE IF NOT EXISTS accounts (name_key TEXT PRIMARY KEY, name TEXT NOT NULL, "
-    "salt TEXT NOT NULL, hash TEXT NOT NULL, data TEXT NOT NULL, created_at BIGINT NOT NULL)",
+    "salt TEXT NOT NULL, hash TEXT NOT NULL, data TEXT NOT NULL, created_at BIGINT NOT NULL, "
+    "role TEXT NOT NULL DEFAULT 'member')",
     "CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, name_key TEXT NOT NULL, "
     "created_at BIGINT NOT NULL)",
 ]
@@ -203,6 +212,7 @@ class Store:
         self._connect()
         for stmt in SCHEMA:
             self._run(stmt)
+        self._migrate()
 
     def _connect(self):
         if self.kind == "postgres":
@@ -236,18 +246,27 @@ class Store:
                         pass
                     self.conn = None
 
+    def _migrate(self):
+        """Adds the role column to accounts that were created before roles existed."""
+        if self.kind == "postgres":
+            self._run("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member'")
+        else:
+            cols = [row[1] for row in self._run("PRAGMA table_info(accounts)", (), "all")]
+            if "role" not in cols:
+                self._run("ALTER TABLE accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'member'")
+
     def find(self, name_key):
-        return self._run("SELECT name, salt, hash, data, created_at FROM accounts WHERE name_key = %s",
+        return self._run("SELECT name, salt, hash, data, created_at, role FROM accounts WHERE name_key = %s",
                          (name_key,), "one")
 
     def create(self, name, name_key, salt, digest, profile_json, created_at):
         self._run("INSERT INTO accounts (name_key, name, salt, hash, data, created_at) VALUES (%s, %s, %s, %s, %s, %s)",
                   (name_key, name, salt, digest, profile_json, created_at))
 
-    def insert_if_missing(self, name, name_key, salt, digest, profile_json, created_at):
-        cur = self._run("INSERT INTO accounts (name_key, name, salt, hash, data, created_at) "
-                        "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (name_key) DO NOTHING",
-                        (name_key, name, salt, digest, profile_json, created_at))
+    def insert_if_missing(self, name, name_key, salt, digest, profile_json, created_at, role=DEFAULT_ROLE):
+        cur = self._run("INSERT INTO accounts (name_key, name, salt, hash, data, created_at, role) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (name_key) DO NOTHING",
+                        (name_key, name, salt, digest, profile_json, created_at, role))
         return cur.rowcount == 1
 
     def save_profile(self, name_key, profile_json):
@@ -267,11 +286,15 @@ class Store:
         self._run("DELETE FROM sessions WHERE token = %s", (token,))
 
     def list_accounts(self):
-        return self._run("SELECT name, created_at FROM accounts ORDER BY created_at, name_key", (), "all")
+        return self._run("SELECT name, created_at, role FROM accounts ORDER BY created_at, name_key", (), "all")
 
     def all_accounts(self):
-        return self._run("SELECT name, salt, hash, data, created_at FROM accounts ORDER BY created_at, name_key",
+        return self._run("SELECT name, salt, hash, data, created_at, role FROM accounts ORDER BY created_at, name_key",
                          (), "all")
+
+    def set_role(self, name_key, role):
+        cur = self._run("UPDATE accounts SET role = %s WHERE name_key = %s", (role, name_key))
+        return cur.rowcount > 0
 
     def delete_account(self, name_key):
         cur = self._run("DELETE FROM accounts WHERE name_key = %s", (name_key,))
@@ -313,15 +336,25 @@ function restoreBackup(){
   };
   rd.readAsText(f);
 }
+async function setRole(s){
+  var u=s.getAttribute('data-user');
+  var r=await fetch('/admin/role',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:keyParam(),name:u,role:s.value})});
+  var j=await r.json().catch(function(){return {};});
+  if(!r.ok){alert(j.error||'Failed.');location.reload();return;}
+}
 document.getElementById('dl').href='/admin/backup?key='+encodeURIComponent(keyParam());
 """
 
 
 def _admin_page():
     rows = []
-    for name, created in ACCOUNTS.list_accounts():
-        rows.append('<tr><td>%s</td><td>%s</td><td><button data-user="%s" onclick="delAcc(this)">Delete</button></td></tr>'
-                    % (html.escape(name), _ph_time(created), html.escape(name, quote=True)))
+    for name, created, role in ACCOUNTS.list_accounts():
+        options = "".join('<option value="%s"%s>%s</option>'
+                          % (r, " selected" if r == _valid_role(role) else "", r.capitalize()) for r in ROLES)
+        rows.append('<tr><td>%s</td><td><select data-user="%s" onchange="setRole(this)">%s</select></td>'
+                    '<td>%s</td><td><button data-user="%s" onclick="delAcc(this)">Delete</button></td></tr>'
+                    % (html.escape(name), html.escape(name, quote=True), options,
+                       _ph_time(created), html.escape(name, quote=True)))
     return (
         '<!doctype html><html><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -332,7 +365,7 @@ def _admin_page():
         '<p><input type="file" id="restoreFile" accept=".json,application/json"> '
         '<button onclick="restoreBackup()">Restore from backup</button></p>'
         '<table border="1" cellpadding="6" style="border-collapse:collapse">'
-        '<tr><th>Name</th><th>Registered</th><th></th></tr>%s</table>'
+        '<tr><th>Name</th><th>Role</th><th>Registered</th><th></th></tr>%s</table>'
         '<script>%s</script></body></html>'
     ) % (len(rows), "".join(rows), ADMIN_SCRIPT)
 
@@ -470,7 +503,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(409, taken)
             raise
         token = ACCOUNTS.new_login(key)
-        return self._send(200, {"ok": True, "token": token, "name": name, "data": json.loads(profile)})
+        return self._send(200, {"ok": True, "token": token, "name": name, "data": json.loads(profile), "role": DEFAULT_ROLE})
 
     def _login(self, body):
         name = _clean_name(body.get("name"))
@@ -479,7 +512,7 @@ class Handler(BaseHTTPRequestHandler):
         if row is None or not isinstance(password, str) or not check_password(password, row[1], row[2]):
             return self._send(401, {"ok": False, "error": "Wrong name or password."})
         token = ACCOUNTS.new_login(name.lower())
-        return self._send(200, {"ok": True, "token": token, "name": row[0], "data": json.loads(row[3])})
+        return self._send(200, {"ok": True, "token": token, "name": row[0], "data": json.loads(row[3]), "role": _valid_role(row[5])})
 
     def _save_profile(self, body):
         token = body.get("token")
@@ -503,8 +536,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/admin":
             return self._send_html(200, _admin_page())
         rows = ACCOUNTS.all_accounts()
-        accounts = [{"name": n, "salt": s, "hash": h, "data": json.loads(d), "createdAt": c}
-                    for n, s, h, d, c in rows]
+        accounts = [{"name": n, "salt": s, "hash": h, "data": json.loads(d), "createdAt": c, "role": _valid_role(r)}
+                    for n, s, h, d, c, r in rows]
         raw = json.dumps({"version": 1, "savedAt": int(time.time() * 1000), "accounts": accounts},
                          ensure_ascii=False).encode("utf-8")
         day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 8 * 3600))
@@ -531,6 +564,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._restore(body.get("data"))
         if path == "/admin/delete":
             return self._delete(body.get("name"))
+        if path == "/admin/role":
+            return self._set_role(body.get("name"), body.get("role"))
         return self._send(404, {"ok": False, "error": "not found"})
 
     def _restore(self, data):
@@ -555,12 +590,23 @@ class Handler(BaseHTTPRequestHandler):
             created = item.get("createdAt")
             if not isinstance(created, int) or isinstance(created, bool):
                 created = now
-            if ACCOUNTS.insert_if_missing(name, name.lower(), salt, digest, profile, created):
+            role = _valid_role(item.get("role"))
+            if ACCOUNTS.insert_if_missing(name, name.lower(), salt, digest, profile, created, role):
                 added += 1
             else:
                 skipped += 1
         return self._send(200, {"ok": True, "message": "Restored %d account(s). Skipped %d (already here or invalid)."
                                 % (added, skipped)})
+
+    def _set_role(self, raw_name, role):
+        name = _clean_name(raw_name)
+        if name is None:
+            return self._send(400, {"ok": False, "error": "Name is not valid."})
+        if role not in ROLES:
+            return self._send(400, {"ok": False, "error": "Role must be developer, admin or member."})
+        if not ACCOUNTS.set_role(name.lower(), role):
+            return self._send(404, {"ok": False, "error": "Player not found."})
+        return self._send(200, {"ok": True, "message": "%s is now %s." % (name, role)})
 
     def _delete(self, raw_name):
         name = _clean_name(raw_name)
