@@ -130,7 +130,7 @@ Sa `EnvironmentFile` ng game server, ilagay ang parehong susi at `LEADERBOARD_UR
 
 - **Hindi ito anti-cheat.** Tinatanggap ng server ang mga tama na ini-report ng mga phone. Okay ito para sa mga kaibigan, pero hindi pa ligtas kung ilalabas nang public.
 - Ang timer ng server ay nagsisimula kapag nabuo ang match. Kaya ang oras ng pag-load ng map ay nababawas sa match time ng phone.
-- Tatlo lang ang spawn point ng bawat map. Sa Free for All na may 4 hanggang 6 na player, magkakapatong ang spawn.
+- Sa online at room match, ginagamit ang lahat ng spawn spot ng map, at pinipili ang spot na malayo sa mga kalaban. Sa Free for All na may maraming player sa maliit na map, puwede pa ring magkalapit ang spawn.
 - Walang reconnect sa gitna ng match. Kapag naputol ang koneksyon habang naglalaro, tapos na ang match para sa player na iyon. Sa lobby, puwede ulit maghanap ng match.
 - Walang login. Ang pangalan sa leaderboard ay galing sa profile mo.
 - Ang bawat phone ay kailangang nasa parehong build ng server. Kapag nagpalit ka ng code ng server, i-export ulit ang APK ng lahat.

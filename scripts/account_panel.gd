@@ -24,7 +24,7 @@ func _ready() -> void:
 
 func _refresh() -> void:
 	if Account.logged_in():
-		_who.text = "Logged in as %s. Your profile is saved on the server." % Account.username
+		_who.text = "Logged in as %s (%s). Your profile is saved on the server." % [Account.username, Account.role_label()]
 		_button.text = "LOG OUT"
 	else:
 		_who.text = "Not logged in. You log in or register when you join a match."

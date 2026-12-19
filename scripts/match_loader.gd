@@ -9,11 +9,15 @@ enum Phase { LOADING, WARMING, FADING }
 
 ## Frames of the new map drawn under the screen before it fades.
 const WARM_FRAMES: int = 6
+## The map's first frames can be slow on a phone while shaders compile. Stop waiting for them after this long, so the
+## screen never sits on a frozen loader.
+const WARM_MAX_SEC: float = 4.0
 ## The screen stays at least this long, so the switch never flashes.
-const MIN_SHOW_SEC: float = 0.6
-const FADE_SEC: float = 0.25
-## Do not wait longer than this for the extra models; the match starts and they load when first used.
-const PRELOAD_TIMEOUT_SEC: float = 8.0
+const MIN_SHOW_SEC: float = 0.3
+const FADE_SEC: float = 0.15
+## The gun and skin models a match builds load on a background thread with the map. Do not wait longer than this for
+## them; past it the match starts and anything still loading is read when first used.
+const PRELOAD_TIMEOUT_SEC: float = 20.0
 ## Scenes a match spawns. They load in the background with the map, so the first bot or HUD does not stall.
 const SPAWNED_SCENES: Array[String] = [
 	"res://characters/soldier_glb.tscn",
@@ -26,10 +30,64 @@ const SPAWNED_SCENES: Array[String] = [
 ## True while a match is loading, so a second tap on DEPLOY does nothing.
 static var active: bool = false
 
+## The scenes and models this loader waits for, in the order they were requested. Set by request_spawned().
+static var _spawned_paths: Array[String] = []
+
+## The map the menu asked to load in the background (see preload_map), until a match takes it.
+static var _preload_map: String = ""
+static var _spawned_requested: bool = false
+
+
+## Called by the menu while it is on screen: starts loading the selected map and the scenes a match spawns, in the
+## background, so PLAY does not wait for the disk. Asking again for the same map does nothing.
+static func preload_map(map_path: String) -> void:
+	if map_path == _preload_map:
+		return
+	# A map the player no longer picked is released, unless it is still loading.
+	if _preload_map != "" and ResourceLoader.load_threaded_get_status(_preload_map) == ResourceLoader.THREAD_LOAD_LOADED:
+		ResourceLoader.load_threaded_get(_preload_map)
+	_preload_map = map_path
+	ResourceLoader.load_threaded_request(map_path)
+	request_spawned()
+
+
+## Asks for the scenes a match spawns, once. They stay loaded for every match after that.
+static func request_spawned() -> void:
+	if _spawned_requested:
+		return
+	_spawned_requested = true
+	_spawned_paths.clear()
+	for path in SPAWNED_SCENES:
+		_spawned_paths.append(path)
+	for path in _gear_paths():
+		_spawned_paths.append(path)
+	for path in _spawned_paths:
+		if ResourceLoader.load_threaded_request(path) != OK:
+			push_warning("MatchLoader: could not request %s early; it will load when used." % path)
+
+
+## The gun and skin models a match builds on the main thread: the four loadout guns, the shotgun skins and the sniper
+## skins. Loading them here, in the background, means the map does not decode them after the switch.
+static func _gear_paths() -> Array[String]:
+	var out: Array[String] = []
+	for wid in GunModels.GUNS.keys():
+		_add_path(out, String((GunModels.GUNS[wid] as Dictionary).get("file", "")))
+	for skin in ShotgunSkinCatalog.SKINS:
+		_add_path(out, String(((skin as Dictionary).get("fit", {}) as Dictionary).get("file", "")))
+	for skin in SniperSkinCatalog.SKINS:
+		_add_path(out, "res://models/sniper_%s.glb" % String((skin as Dictionary).get("id", "")))
+	return out
+
+
+static func _add_path(out: Array[String], path: String) -> void:
+	if path != "" and not out.has(path) and ResourceLoader.exists(path):
+		out.append(path)
+
 var _map_path: String = ""
 var _phase: int = Phase.LOADING
 var _elapsed: float = 0.0
 var _warm_left: int = WARM_FRAMES
+var _warm_t: float = 0.0
 var _fade_t: float = 0.0
 var _backdrop: ColorRect = null
 var _bar: ProgressBar = null
@@ -49,11 +107,10 @@ func _ready() -> void:
 	layer = 100
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_screen()
-	if ResourceLoader.load_threaded_request(_map_path) != OK:
+	# The menu usually started this map already (see preload_map), so only ask for it when it is not on its way.
+	if _map_path != _preload_map and ResourceLoader.load_threaded_request(_map_path) != OK:
 		push_warning("MatchLoader: background load refused for %s, loading it directly." % _map_path)
-	for path in SPAWNED_SCENES:
-		if ResourceLoader.load_threaded_request(path) != OK:
-			push_warning("MatchLoader: could not request %s early; it will load when used." % path)
+	request_spawned()
 
 
 func _process(delta: float) -> void:
@@ -62,8 +119,9 @@ func _process(delta: float) -> void:
 		Phase.LOADING:
 			_update_loading()
 		Phase.WARMING:
+			_warm_t += delta
 			_warm_left -= 1
-			if _warm_left <= 0 and _elapsed >= MIN_SHOW_SEC:
+			if (_warm_left <= 0 or _warm_t >= WARM_MAX_SEC) and _elapsed >= MIN_SHOW_SEC:
 				_phase = Phase.FADING
 		Phase.FADING:
 			_fade_t += delta / FADE_SEC
@@ -137,12 +195,12 @@ func _update_loading() -> void:
 		return
 	var fraction: float = float(map_state["progress"])
 	var spawned_done := true
-	for path in SPAWNED_SCENES:
+	for path in _spawned_paths:
 		var st := _state_of(path)
 		fraction += float(st["progress"])
 		if not (st["done"] as bool):
 			spawned_done = false
-	fraction /= float(SPAWNED_SCENES.size() + 1)
+	fraction /= float(_spawned_paths.size() + 1)
 	_bar.value = 100.0 * fraction
 	if map_state["done"] and (spawned_done or _elapsed >= PRELOAD_TIMEOUT_SEC):
 		_go(false)
@@ -159,6 +217,7 @@ func _state_of(path: String) -> Dictionary:
 
 
 func _go(direct: bool) -> void:
+	_preload_map = ""
 	if direct:
 		get_tree().change_scene_to_file(_map_path)
 	else:

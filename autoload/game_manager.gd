@@ -268,15 +268,15 @@ func register_player_kill(victim: String, weapon: String, headshot: bool, world_
 	if kills >= kill_target and not practice_mode:
 		finish_match(true)
 
-func register_player_death(attacker: String) -> void:
+## killer: the name shown as the one who dealt the damage ("YOU" for the local player's own grenade).
+## weapon: the short weapon name the shot was fired with, the same label kills show in the feed.
+func register_player_death(killer: String, weapon: String) -> void:
 	if not match_active:
 		return
 	deaths += 1
 	streak = 0
 	kills_since_uav = 0
-	var wpn: String = attacker if attacker == "M67 FRAG" else "AK-74M"
-	var killer: String = "YOU" if wpn != "AK-74M" else attacker
-	killfeed_added.emit(killer, "YOU", wpn, false, false)
+	killfeed_added.emit(killer, "YOU", weapon, false, false)
 	hud_updated.emit()
 	if deaths >= 12 and not practice_mode:
 		finish_match(false)

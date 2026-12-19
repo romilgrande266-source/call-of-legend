@@ -14,6 +14,7 @@ const PUSH_DELAY: float = 2.0
 const RETRY_DELAY: float = 15.0
 
 var username: String = ""
+var role: String = "member"
 var _token: String = ""
 var _save_in_flight: bool = false
 var _save_again: bool = false
@@ -25,6 +26,7 @@ func _ready() -> void:
 	if cfg.load(ACCOUNT_PATH) == OK:
 		_token = String(cfg.get_value("account", "token", ""))
 		username = String(cfg.get_value("account", "name", ""))
+		role = String(cfg.get_value("account", "role", "member"))
 	_push_timer = Timer.new()
 	_push_timer.one_shot = true
 	_push_timer.timeout.connect(_push_now)
@@ -39,6 +41,16 @@ func _notification(what: int) -> void:
 
 func logged_in() -> bool:
 	return _token != ""
+
+
+## The account role from the server: "Developer", "Admin" or "Member".
+func role_label() -> String:
+	match role:
+		"developer":
+			return "Developer"
+		"admin":
+			return "Admin"
+	return "Member"
 
 
 ## Creates an account with this name and password. The profile on this phone becomes the account's profile.
@@ -84,6 +96,7 @@ func _send_auth(path: String, name_text: String, password: String, is_register: 
 			return
 		_token = String(data.get("token", ""))
 		username = String(data.get("name", clean))
+		role = String(data.get("role", "member"))
 		var remote: Variant = data.get("data", {})
 		if not is_register and remote is Dictionary and not (remote as Dictionary).is_empty():
 			GameManager.apply_profile_snapshot(remote as Dictionary)
@@ -134,12 +147,14 @@ func _save_session() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("account", "token", _token)
 	cfg.set_value("account", "name", username)
+	cfg.set_value("account", "role", role)
 	cfg.save(ACCOUNT_PATH)
 
 
 func _clear_session() -> void:
 	_token = ""
 	username = ""
+	role = "member"
 	_save_session()
 	changed.emit()
 

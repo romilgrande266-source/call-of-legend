@@ -90,5 +90,6 @@ static func trigger_explosion(parent: Node, center: Vector3, radius: float, max_
 	if is_instance_valid(p):
 		var dp: float = p.global_position.distance_to(center)
 		if dp < radius:
-			p.call("take_damage", max_damage * 0.68 * (1.0 - (dp / radius) * 0.75), center, label)
+			# Only the phone that threw the grenade reaches this line (remote copies are visual_only), so it is a self-hit.
+			p.call("take_damage", max_damage * 0.68 * (1.0 - (dp / radius) * 0.75), center, "YOU", label)
 		p.set("screen_shake", minf(0.65, float(p.get("screen_shake")) + maxf(0.0, 1.0 - dp / 28.0) * 0.45))

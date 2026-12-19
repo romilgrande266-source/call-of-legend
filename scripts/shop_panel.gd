@@ -23,6 +23,9 @@ var _pivots: Array[Node3D] = []              # skin cards: the rifle pivot in ea
 var _clock: float = 0.0
 ## Live 3D previews of the skins (one SubViewport each). Only the MEDIUM preset refreshes them on a timer.
 var _subs: Array[SubViewport] = []
+## Shop work still to do, one job a frame: decoding a kill effect strip, building a 3D skin preview. Doing them all in
+## the tab's first frame froze the shop for seconds on a phone.
+var _jobs: Array[Callable] = []
 var _slow_timer: float = 0.0
 const SLOW_PREVIEW_INTERVAL: float = 0.25
 const PREVIEW_PX: Vector2i = Vector2i(320, 160)
@@ -116,6 +119,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	# One job a frame (see _jobs), so the shop stays responsive while its cards fill in.
+	if not _jobs.is_empty():
+		var job: Callable = _jobs.pop_front()
+		job.call()
 	var idx: int = int(_clock * KillFxCatalog.PLAY_FPS) % KillFxCatalog.FRAME_COUNT
 	for p in _previews:
 		var frames: Array = p["frames"]
@@ -135,12 +142,14 @@ func _process(delta: float) -> void:
 
 func _exit_tree() -> void:
 	# The decoded effect strips are only shown here: release them when the shop goes away.
+	_jobs.clear()
 	KillFxCatalog.clear_cache()
 	_subs.clear()
 
 
 ## Fills the grid with one tab's cards: "fx" for kill effects, "skins" for sniper skins, "shotgun" for shotgun skins.
 func _show_tab(tab: String) -> void:
+	_jobs.clear()
 	for c in _grid.get_children():
 		c.queue_free()
 	_buttons.clear()
@@ -194,15 +203,18 @@ func _build_card(id: String) -> Control:
 		none_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		well.add_child(none_lbl)
 	else:
-		var frames: Array[AtlasTexture] = KillFxCatalog.frames(id)
 		var pv := TextureRect.new()
 		pv.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pv.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if not frames.is_empty():
-			pv.texture = frames[0]
 		well.add_child(pv)
-		_previews.append({"node": pv, "frames": frames})
+		# The strip is decoded in its own frame (see _jobs); until then the well is empty.
+		var load_strip := func() -> void:
+			var frames: Array[AtlasTexture] = KillFxCatalog.frames(id)
+			if not frames.is_empty():
+				pv.texture = frames[0]
+			_previews.append({"node": pv, "frames": frames})
+		_jobs.append(load_strip)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -258,7 +270,10 @@ func _build_skin_card(id: String, kind: String) -> Control:
 		well.add_child(sub)
 		view.texture = sub.get_texture()
 		_subs.append(sub)
-		_pivots.append(_build_preview(sub, id, kind))
+		# The 3D model is built in its own frame (see _jobs), so the tab opens at once.
+		var build_model := func() -> void:
+			_pivots.append(_build_preview(sub, id, kind))
+		_jobs.append(build_model)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
