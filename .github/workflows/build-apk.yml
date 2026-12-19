@@ -67,6 +67,23 @@ jobs:
             echo "export/android/java_sdk_path = \"${JAVA_HOME}\""
           } > "$HOME/.config/godot/editor_settings-4.8.tres"
 
+      - name: Build the C++ extension for Android
+        # Phase 1 of the C++ move: native/src becomes bin/libcall_legends.*.so for the 64-bit and 32-bit APKs.
+        # godot-cpp 4.5 is the newest one published (there is no 4.8 tag yet); its extensions load in Godot 4.8.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq scons
+          git clone --depth 1 --branch godot-4.5-stable https://github.com/godotengine/godot-cpp.git native/godot-cpp
+          export ANDROID_NDK_ROOT="${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME}}"
+          echo "NDK: ${ANDROID_NDK_ROOT}"
+          cd native
+          scons platform=android target=template_release arch=arm64 -j4
+          scons platform=android target=template_release arch=arm32 -j4
+          cd ..
+          ls -la bin
+          test -s bin/libcall_legends.android.template_release.arm64.so
+          test -s bin/libcall_legends.android.template_release.arm32.so
+
       - name: Release keystore
         # Phones only install an update when the APK is signed with the same key as the installed app.
         # So the build stops unless the real keystore is given: the ANDROID_KEYSTORE_BASE64 secret (base64 of
