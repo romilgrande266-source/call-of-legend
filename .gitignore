@@ -12,3 +12,7 @@
 __pycache__/
 *.keystore
 *.jks
+# C++ extension (native/): CI clones godot-cpp and builds the libraries, so they are not committed.
+native/godot-cpp/
+native/.sconsign*
+bin/*.so

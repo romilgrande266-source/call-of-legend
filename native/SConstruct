@@ -1,0 +1,12 @@
+#!/usr/bin/env python
+# Builds the C++ GDExtension "call_legends" for Godot.
+# godot-cpp must be in native/godot-cpp (CI clones it). The libraries go to ../bin, where bin/call_legends.gdextension reads them.
+
+env = SConscript("godot-cpp/SConstruct")
+env.Append(CPPPATH=["src/"])
+sources = Glob("src/*.cpp")
+library = env.SharedLibrary(
+    "../bin/libcall_legends{}{}".format(env["suffix"], env["SHLIBSUFFIX"]),
+    source=sources,
+)
+Default(library)

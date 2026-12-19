@@ -54,7 +54,7 @@ jobs:
           SDKMANAGER=$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -1)
           echo "Using $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null
-          "$SDKMANAGER" "build-tools;35.0.0" "platforms;android-35" "platform-tools"
+          "$SDKMANAGER" "build-tools;35.0.0" "platforms;android-35" "platform-tools" "ndk;28.1.13356709"
 
       - name: Tell Godot where the Android SDK and Java are
         run: |
@@ -66,6 +66,24 @@ jobs:
             echo "export/android/android_sdk_path = \"${ANDROID_HOME}\""
             echo "export/android/java_sdk_path = \"${JAVA_HOME}\""
           } > "$HOME/.config/godot/editor_settings-4.8.tres"
+
+      - name: Build the C++ extension for Android
+        # Phase 1 of the C++ move: native/src becomes bin/libcall_legends.*.so for the 64-bit and 32-bit APKs.
+        # godot-cpp 4.5 is the newest one published (there is no 4.8 tag yet); its extensions load in Godot 4.8.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq scons
+          git clone --depth 1 --branch godot-4.5-stable https://github.com/godotengine/godot-cpp.git native/godot-cpp
+          # godot-cpp 4.5 wants NDK 28.1, which the install step above adds next to the preinstalled 27.3.
+          export ANDROID_NDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/28.1.13356709"
+          echo "NDK: ${ANDROID_NDK_ROOT}"
+          cd native
+          scons platform=android target=template_release arch=arm64 -j4
+          scons platform=android target=template_release arch=arm32 -j4
+          cd ..
+          ls -la bin
+          test -s bin/libcall_legends.android.template_release.arm64.so
+          test -s bin/libcall_legends.android.template_release.arm32.so
 
       - name: Release keystore
         # Phones only install an update when the APK is signed with the same key as the installed app.
