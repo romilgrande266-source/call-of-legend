@@ -54,7 +54,7 @@ jobs:
           SDKMANAGER=$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -1)
           echo "Using $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null
-          "$SDKMANAGER" "build-tools;35.0.0" "platforms;android-35" "platform-tools"
+          "$SDKMANAGER" "build-tools;35.0.0" "platforms;android-35" "platform-tools" "ndk;28.1.13356709"
 
       - name: Tell Godot where the Android SDK and Java are
         run: |
@@ -74,7 +74,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq scons
           git clone --depth 1 --branch godot-4.5-stable https://github.com/godotengine/godot-cpp.git native/godot-cpp
-          export ANDROID_NDK_ROOT="${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME}}"
+          # godot-cpp 4.5 wants NDK 28.1, which the install step above adds next to the preinstalled 27.3.
+          export ANDROID_NDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/28.1.13356709"
           echo "NDK: ${ANDROID_NDK_ROOT}"
           cd native
           scons platform=android target=template_release arch=arm64 -j4
