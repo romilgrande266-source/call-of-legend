@@ -9,3 +9,6 @@
 *.aab
 *.ipa
 # .import files are kept: Godot's docs say to version them, so the import settings match on every machine.
+__pycache__/
+*.keystore
+*.jks
