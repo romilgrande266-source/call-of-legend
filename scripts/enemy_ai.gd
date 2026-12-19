@@ -10,6 +10,7 @@ const CALLSIGNS: Array[String] = [
 
 ## Every bot wears the armored soldier model. Health and speed still follow the old classes below.
 const RIG_SCENE: String = "res://characters/soldier_glb.tscn"
+const BOT_WEAPON: String = "AK-74M"
 ## Health and speed per bot slot: the old soldier, soldier, scout and heavy classes.
 const BOT_HP: Array[float] = [100.0, 100.0, 75.0, 160.0]
 const BOT_SPEED: Array[float] = [3.6, 3.6, 4.8, 2.7]
@@ -199,7 +200,7 @@ func _fire_at_player(player: Node3D, dist: float) -> void:
 		spread = 0.6
 	var aim: Vector3 = player.global_position + Vector3(0, 1.35, 0)
 	if randf() < hit_chance:
-		player.call("take_damage", randf_range(8.0, 13.0), global_position, callsign)
+		player.call("take_damage", randf_range(8.0, 13.0), global_position, callsign, BOT_WEAPON)
 	else:
 		aim += Vector3(randf_range(-1.4, 1.4), randf_range(-0.7, 0.7), randf_range(-1.4, 1.4)) * spread
 	VfxManager.spawn_tracer(get_parent(), mpos, aim, Color("ff9f5a"))

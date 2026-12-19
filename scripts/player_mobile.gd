@@ -106,18 +106,8 @@ func _ready() -> void:
 		push_warning("scope_overlay.gdshader did not load; sniper scope overlay disabled.")
 
 	weapons = WeaponData.get_all()
-	for wid in WeaponData.ORDER:
-		var rig: WeaponRig = null
-		if wid == "sniper":
-			rig = SniperModels.build(GameManager.equipped_skin)
-		else:
-			rig = GunModels.build(wid, GameManager.equipped_shotgun_skin if wid == "m870" else "")
-		rig.visible = false
-		vm_holder.add_child(rig)
-		var arms := FpArms.new()
-		vm_holder.add_child(arms)
-		arms.setup(rig)
-		viewmodels[wid] = rig
+	# Viewmodels are built the first time a weapon is used (see _viewmodel), not all at once here. Building every gun and
+	# its arms in one frame stalled the match start on low phones, while the loading screen was still on top.
 
 	_reset_loadout()
 	_select_weapon(GameManager.loadout[0], true)
@@ -142,9 +132,14 @@ func _reset_loadout() -> void:
 func respawn() -> void:
 	_reset_loadout()
 	var sp: Vector3 = spawn_points[randi() % spawn_points.size()]
+	var yaw: float = 0.0
+	if LanNet.net_match:
+		var pick: Dictionary = LanNet.pick_respawn(spawn_points)
+		sp = pick["position"] as Vector3
+		yaw = float(pick["yaw"])
 	global_position = sp
 	velocity = Vector3.ZERO
-	rotation = Vector3.ZERO
+	rotation = Vector3(0.0, yaw, 0.0)
 	head.rotation = Vector3.ZERO
 	camera.rotation = Vector3.ZERO
 	vm_holder.visible = true
@@ -370,10 +365,10 @@ func _update_scope(_delta: float, spec: Dictionary) -> void:
 			_scope_mat.set_shader_parameter("aspect", vp.x / maxf(1.0, vp.y))
 			_scope_mat.set_shader_parameter("opacity", clampf((ads_blend - 0.6) / 0.3, 0.0, 1.0))
 	if is_scope_weapon:
-		(viewmodels[active_weapon] as Node3D).visible = not is_scoped
+		_viewmodel(active_weapon).visible = not is_scoped
 
 func _update_viewmodel(delta: float, spec: Dictionary, bob_amp: float) -> void:
-	var rig: WeaponRig = viewmodels[active_weapon] as WeaponRig
+	var rig: WeaponRig = _viewmodel(active_weapon)
 	sway = sway.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
 	rig.set_aim_blend(ads_blend)
 	var ads_pos: Vector3 = spec["ads_pos"] as Vector3
@@ -393,6 +388,22 @@ func _update_viewmodel(delta: float, spec: Dictionary, bob_amp: float) -> void:
 		sprint_cant * 0.18
 	)
 
+## The viewmodel (gun and arms) for one weapon. Built the first time that weapon is used, then kept.
+func _viewmodel(wid: String) -> WeaponRig:
+	if not viewmodels.has(wid):
+		var rig: WeaponRig = null
+		if wid == "sniper":
+			rig = SniperModels.build(GameManager.equipped_skin)
+		else:
+			rig = GunModels.build(wid, GameManager.equipped_shotgun_skin if wid == "m870" else "")
+		rig.visible = false
+		vm_holder.add_child(rig)
+		var arms := FpArms.new()
+		vm_holder.add_child(arms)
+		arms.setup(rig)
+		viewmodels[wid] = rig
+	return viewmodels[wid] as WeaponRig
+
 func _select_weapon(wid: String, instant: bool = false) -> void:
 	if not weapons.has(wid):
 		return
@@ -406,10 +417,11 @@ func _select_weapon(wid: String, instant: bool = false) -> void:
 	is_reloading = false
 	reload_timer = 0.0
 	fire_timer = 0.0 if instant else 0.22
-	for k in WeaponData.ORDER:
+	var rig: WeaponRig = _viewmodel(wid)
+	for k in viewmodels.keys():
 		(viewmodels[k] as Node3D).visible = (k == wid)
 	if not instant:
-		(viewmodels[wid] as WeaponRig).trigger_equip()
+		rig.trigger_equip()
 		AudioManager.play_sfx("ui_tap", -4.0)
 
 ## Knife: one stab per tap. A short ray from the crosshair, no ammo.
@@ -417,7 +429,7 @@ func _melee_attack() -> void:
 	var spec: Dictionary = weapons[active_weapon] as Dictionary
 	fire_timer = float(spec["fire_interval"])
 	AudioManager.play_sfx(String(spec["sfx"]), -4.0, randf_range(0.94, 1.06))
-	(viewmodels[active_weapon] as WeaponRig).trigger_fire(false)
+	_viewmodel(active_weapon).trigger_fire(false)
 	var from: Vector3 = camera.global_position
 	var to: Vector3 = from + (-camera.global_basis.z) * float(spec["range"])
 	var q := PhysicsRayQueryParameters3D.create(from, to)
@@ -473,7 +485,7 @@ func _start_reload() -> void:
 		return
 	is_reloading = true
 	reload_timer = float(spec["reload_time"])
-	(viewmodels[active_weapon] as WeaponRig).trigger_reload(reload_timer)
+	_viewmodel(active_weapon).trigger_reload(reload_timer)
 	AudioManager.play_sfx("reload_sniper" if active_weapon == "sniper" else "reload", -3.0)
 
 ## The shot sound for this weapon. The M870 with a skin that has its own fire sound uses it, if the file is there.
@@ -506,7 +518,7 @@ func _fire_weapon() -> void:
 	if is_pump:
 		AudioManager.play_sfx("pump", -4.0)
 
-	var rig: WeaponRig = viewmodels[active_weapon] as WeaponRig
+	var rig: WeaponRig = _viewmodel(active_weapon)
 	rig.trigger_fire(is_pump)
 
 	var ads_factor: float = 1.0 - ads_blend * 0.48
@@ -626,7 +638,7 @@ func _collect_airdrop() -> void:
 	AudioManager.play_sfx("reload", -2.0)
 	GameManager.callout_triggered.emit("AMMO", "AIR DROP", Color(0.92, 0.68, 0.2))
 
-func take_damage(amount: float, source_pos: Vector3, attacker: String) -> void:
+func take_damage(amount: float, source_pos: Vector3, attacker: String, weapon: String) -> void:
 	if respawn_timer > 0.0 or not GameManager.match_active:
 		return
 	health = maxf(0.0, health - amount)
@@ -641,7 +653,7 @@ func take_damage(amount: float, source_pos: Vector3, attacker: String) -> void:
 		respawn_timer = 2.6
 		TouchInput.is_firing = false
 		TouchInput.is_ads = false
-		GameManager.register_player_death(attacker)
+		GameManager.register_player_death(attacker, weapon)
 
 ## Shots can hit an enemy's hit-only volume (layer 16). This maps it back to the enemy. Dead enemies are not targets.
 func enemy_of(col: Object) -> EnemyAI:

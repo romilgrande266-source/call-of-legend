@@ -94,9 +94,19 @@ func add_ramp(x: float, z_north: float, w: float, length: float, height: float, 
 func spawn_match_entities() -> void:
 	var p_scene: PackedScene = load("res://scenes/player_mobile.tscn") as PackedScene
 	var player: PlayerMobile = p_scene.instantiate() as PlayerMobile
-	player.spawn_points = player_spawns
+	# Room and online matches have no bots, so players can use every spot on the map. Bot matches use the player spawns.
+	var spots: Array[Vector3] = []
+	spots.assign(player_spawns)
+	if LanNet.net_match:
+		spots.append_array(enemy_spawns)
+	player.spawn_points = spots
 	add_child(player)
-	player.global_position = player_spawns[LanNet.my_spawn_index(player_spawns.size()) if LanNet.net_match else 0]
+	if LanNet.net_match:
+		var start: Dictionary = LanNet.start_spot(spots)
+		player.global_position = start["position"] as Vector3
+		player.rotation = Vector3(0.0, float(start["yaw"]), 0.0)
+	else:
+		player.global_position = player_spawns[0]
 
 	var e_scene: PackedScene = load("res://scenes/enemy_soldier.tscn") as PackedScene
 	for i in range(GameManager.bot_count):

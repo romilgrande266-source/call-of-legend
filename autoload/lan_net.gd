@@ -434,6 +434,81 @@ func my_spawn_index(count: int) -> int:
     return i % maxi(1, count)
 
 
+## Where a player first appears in a room or online match. Every phone works this out from the same spawn order and
+## spots, so they all agree. The spots are put in an order where each one is as far as possible from the ones before
+## it, and each player takes the spot at their place in the order, so players do not start next to each other.
+## Returns {"position": Vector3, "yaw": float}. The yaw turns the player to face the middle of the map.
+func start_spot(spots: Array[Vector3]) -> Dictionary:
+    var ordered: Array[Vector3] = _spread_order(spots)
+    var pos: Vector3 = ordered[my_spawn_index(ordered.size())]
+    return {"position": pos, "yaw": _yaw_facing(_center(spots) - pos)}
+
+
+## Where a player respawns in a room or online match. It picks the spot farthest from the living players, and turns the
+## player to face away from the nearest one, so a new life does not start in front of an enemy. Among the best spots it
+## picks at random, so the spawn is not predictable. Returns {"position": Vector3, "yaw": float}.
+func pick_respawn(spots: Array[Vector3]) -> Dictionary:
+    var live: Array[Vector3] = []
+    for pid in _avatars.keys():
+        var av = _avatars[pid]
+        if is_instance_valid(av) and av.alive:
+            live.append((av as Node3D).global_position)
+    var spot_dist: Array[float] = []
+    var best_dist: float = 0.0
+    for sp in spots:
+        var d: float = 1000.0
+        for e in live:
+            d = minf(d, sp.distance_to(e))
+        spot_dist.append(d)
+        best_dist = maxf(best_dist, d)
+    var choices: Array[Vector3] = []
+    for i in spots.size():
+        if spot_dist[i] >= best_dist * 0.8:
+            choices.append(spots[i])
+    var pos: Vector3 = choices[randi() % choices.size()]
+    var yaw: float = 0.0
+    if not live.is_empty():
+        var nearest: Vector3 = live[0]
+        for e in live:
+            if pos.distance_to(e) < pos.distance_to(nearest):
+                nearest = e
+        yaw = _yaw_facing(pos - nearest)
+    return {"position": pos, "yaw": yaw}
+
+
+## The spots in an order where each one is as far as possible from the ones before it (farthest point first).
+func _spread_order(spots: Array[Vector3]) -> Array[Vector3]:
+    var left: Array[Vector3] = []
+    left.assign(spots)
+    var ordered: Array[Vector3] = [left.pop_front()]
+    while not left.is_empty():
+        var best_i: int = 0
+        var best_d: float = -1.0
+        for i in left.size():
+            var d: float = INF
+            for o in ordered:
+                d = minf(d, left[i].distance_to(o))
+            if d > best_d:
+                best_d = d
+                best_i = i
+        ordered.append(left.pop_at(best_i))
+    return ordered
+
+
+func _center(spots: Array[Vector3]) -> Vector3:
+    var total: Vector3 = Vector3.ZERO
+    for s in spots:
+        total += s
+    return total / float(maxi(1, spots.size()))
+
+
+## Yaw that turns the player's forward (-Z) toward dir on the flat ground. Zero when dir has no flat direction.
+func _yaw_facing(dir: Vector3) -> float:
+    if Vector2(dir.x, dir.z).length() < 0.01:
+        return 0.0
+    return atan2(-dir.x, -dir.z)
+
+
 ## Called wherever a blast happens. Other phones' players inside the blast take damage on their own phone.
 func explosion_hits(center: Vector3, radius: float, max_damage: float, label: String) -> void:
     if not net_match or not in_room():
@@ -471,8 +546,8 @@ func _apply_hit(shooter: int, dmg: float, is_head: bool, weapon: String, shooter
         return
     if pl.respawn_timer > 0.0:
         return
-    var attacker: String = weapon if weapon == "M67 FRAG" else name_of(shooter)
-    pl.take_damage(dmg, shooter_pos, attacker)
+    # The shooter is the killer. The weapon is the label the shot was fired with (a grenade reports "M67 FRAG").
+    pl.take_damage(dmg, shooter_pos, name_of(shooter), weapon)
     if pl.respawn_timer > 0.0:
         _announce_death(shooter, weapon, is_head)
 

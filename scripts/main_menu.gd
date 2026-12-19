@@ -399,6 +399,7 @@ func _build_mission_card() -> Control:
 
 
 func _refresh() -> void:
+	MatchLoader.preload_map(GameManager.selected_map)
 	_next_label.text = "NEXT MATCH  ·  %s  ·  %d BOTS  ·  FIRST TO %d" % [_map_title(GameManager.selected_map), GameManager.NORMAL_BOT_COUNT, GameManager.DEFAULT_KILL_TARGET]
 	_coins_label.text = "%s COINS" % _commas(GameManager.coins)
 	if is_instance_valid(_shop_button):
