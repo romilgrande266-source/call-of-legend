@@ -49,8 +49,12 @@ jobs:
 
       - name: Install Android build tools
         run: |
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager "build-tools;35.0.0" "platforms;android-35" "platform-tools"
+          # The runner has the Android SDK preinstalled, but sdkmanager is not on PATH. Find it inside the SDK.
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER=$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -1)
+          echo "Using $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "build-tools;35.0.0" "platforms;android-35" "platform-tools"
 
       - name: Tell Godot where the Android SDK and Java are
         run: |
