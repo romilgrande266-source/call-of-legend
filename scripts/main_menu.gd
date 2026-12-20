@@ -30,6 +30,7 @@ var _avatar_remove: Button = null
 var _profile_overlay: Control = null
 var _play_overlay: Control = null
 var _matchmaking: MatchmakingScreen = null
+var _updater: UpdateChecker = null
 
 
 func _ready() -> void:
@@ -63,6 +64,29 @@ func _ready() -> void:
 	body.add_child(_build_brand_column())
 	body.add_child(_build_mission_card())
 	_refresh()
+	# Look for a newer APK once the menu is on screen. Android only; see UpdateChecker.
+	call_deferred("_start_update_check")
+
+
+func _start_update_check() -> void:
+	_updater = UpdateChecker.new()
+	add_child(_updater)
+	_updater.update_available.connect(_on_update_available)
+	_updater.check()
+
+
+func _on_update_available(version: String, url: String) -> void:
+	var dlg := AcceptDialog.new()
+	dlg.title = "Update available"
+	dlg.dialog_text = "Version %s is out. Download it now? Android will ask you to confirm the install." % version
+	dlg.ok_button_text = "Download"
+	dlg.add_cancel_button("Later")
+	dlg.confirmed.connect(OS.shell_open.bind(url))
+	dlg.confirmed.connect(dlg.queue_free)
+	dlg.canceled.connect(_updater.dismiss.bind(version))
+	dlg.canceled.connect(dlg.queue_free)
+	add_child(dlg)
+	dlg.popup_centered()
 
 
 ## Background: a dark slate gradient with a warm glow, in place of the old diagonal grid.
